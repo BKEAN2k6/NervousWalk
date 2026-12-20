@@ -1,0 +1,671 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Camera,
+  CameraOff,
+  CheckCircle2,
+  GitBranch,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  Square,
+  Volume2,
+  VolumeX,
+  Wifi,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
+import { ArchitectureView } from './components/ArchitectureView';
+import { ExperimentResultsView } from './components/ExperimentResultsView';
+import { Sparkline } from './components/Sparkline';
+import { buildLocalMockPacket, playAudioCue, radToDeg } from './lib/simulator';
+import type {
+  AlertEventPacket,
+  SafetyState,
+  SimConfig,
+  TabId,
+  TelemetryBundle,
+  TerrainClass,
+} from './types';
+
+const WS_URL = 'ws://localhost:8000/ws/telemetry';
+const API_BASE = 'http://localhost:8000';
+
+const TERRAIN_LABELS: Record<TerrainClass, string> = {
+  normal: 'normal (Bình thường)',
+  uneven_surface: 'uneven_surface (Gồ ghề)',
+  pothole: 'pothole (Ổ gà / hố)',
+  step: 'step (Bậc thềm)',
+};
+
+const SAFETY_STYLES: Record<SafetyState, { bg: string; label: string }> = {
+  caution: {
+    bg: 'border-sky-500/40 bg-sky-500/10 text-sky-200',
+    label: 'CAUTION — Duy trì thận trọng (không tuyên bố đường an toàn)',
+  },
+  warning: {
+    bg: 'border-rose-500/50 bg-rose-500/15 text-rose-200',
+    label: 'WARNING — Phát hiện vật cản/địa hình nguy cơ',
+  },
+  uncertain: {
+    bg: 'border-amber-500/50 bg-amber-500/15 text-amber-200',
+    label: 'UNCERTAIN — Thiếu IMU hoặc calibration',
+  },
+  unavailable: {
+    bg: 'border-slate-500/60 bg-slate-800 text-slate-200',
+    label: 'UNAVAILABLE — Mất / che camera',
+  },
+};
+
+const TABS: Array<{ id: TabId; label: string; icon: typeof Activity }> = [
+  { id: 'live', label: 'Live Experiment', icon: Camera },
+  { id: 'sensors', label: 'Sensor Monitor', icon: Activity },
+  { id: 'alerts', label: 'Safety / Alerts', icon: ShieldAlert },
+  { id: 'results', label: 'Experiment Results', icon: BarChart3 },
+  { id: 'status', label: 'System Status', icon: CheckCircle2 },
+  { id: 'architecture', label: 'Architecture', icon: GitBranch },
+];
+
+const INITIAL_CFG: SimConfig = {
+  running: true,
+  terrainClass: 'pothole',
+  tiltDeg: 10,
+  targetDistanceM: 1.0,
+  cameraStatus: 'ok',
+  imuStatus: 'ok',
+  calibrated: true,
+  activeFaults: [],
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<TabId>('live');
+  const [cfg, setCfg] = useState<SimConfig>(INITIAL_CFG);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [alertFilter, setAlertFilter] = useState<'all' | 'critical' | 'warning' | 'uncertain' | 'info'>('all');
+
+  const frameRef = useRef(0);
+  const eventRef = useRef(0);
+  const cfgRef = useRef(cfg);
+  const lastCueRef = useRef<string>('');
+  cfgRef.current = cfg;
+
+  const [bundle, setBundle] = useState<TelemetryBundle>(() => buildLocalMockPacket(INITIAL_CFG, 1, 1));
+  const [alerts, setAlerts] = useState<AlertEventPacket[]>([bundle.alert]);
+  const [axHistory, setAxHistory] = useState<number[]>([]);
+  const [azHistory, setAzHistory] = useState<number[]>([]);
+  const [pitchHistory, setPitchHistory] = useState<number[]>([]);
+
+  const ingestPacket = (packet: TelemetryBundle) => {
+    setBundle(packet);
+    setAlerts((prev) => [packet.alert, ...prev].slice(0, 60));
+    setAxHistory((prev) => [...prev.slice(-29), packet.iot.accel_mps2.x]);
+    setAzHistory((prev) => [...prev.slice(-29), packet.iot.accel_mps2.z]);
+    setPitchHistory((prev) => [
+      ...prev.slice(-29),
+      packet.iot.pitch_rad !== null ? (packet.iot.pitch_rad * 180) / Math.PI : 0,
+    ]);
+    if (audioEnabled && packet.alert.audio_cue !== 'none') {
+      const cueKey = `${packet.alert.safety_state}-${packet.alert.audio_cue}`;
+      if (cueKey !== lastCueRef.current) {
+        lastCueRef.current = cueKey;
+        playAudioCue(packet.alert.audio_cue);
+      }
+    }
+  };
+
+  // Attempt WebSocket connection to FastAPI backend; gracefully fall back to local mock
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let closed = false;
+    try {
+      ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        if (!closed) setWsConnected(true);
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.data) as TelemetryBundle;
+          ingestPacket(parsed);
+        } catch {
+          // ignore malformed packet
+        }
+      };
+      ws.onerror = () => {
+        if (!closed) setWsConnected(false);
+      };
+      ws.onclose = () => {
+        if (!closed) setWsConnected(false);
+      };
+    } catch {
+      setWsConnected(false);
+    }
+    return () => {
+      closed = true;
+      ws?.close();
+    };
+  }, []);
+
+  // Local mock stream when FastAPI WebSocket is offline
+  useEffect(() => {
+    if (wsConnected || !cfg.running) return;
+    const timer = window.setInterval(() => {
+      frameRef.current += 1;
+      eventRef.current += 1;
+      ingestPacket(buildLocalMockPacket(cfgRef.current, frameRef.current, eventRef.current));
+    }, 650);
+    return () => window.clearInterval(timer);
+  }, [wsConnected, cfg.running, audioEnabled]);
+
+  const sendConfig = (patch: Partial<SimConfig>) => {
+    setCfg((prev) => {
+      const next = { ...prev, ...patch };
+      if (wsConnected) {
+        void fetch(`${API_BASE}/api/simulation/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            running: next.running,
+            terrain_class: next.terrainClass,
+            tilt_deg: next.tiltDeg,
+            target_distance_m: next.targetDistanceM,
+          }),
+        }).catch(() => undefined);
+      }
+      return next;
+    });
+  };
+
+  const triggerFault = (
+    fault: 'camera_occluded' | 'camera_disconnected' | 'imu_disconnected' | 'calibration_missing' | 'clear'
+  ) => {
+    if (wsConnected) {
+      void fetch(`${API_BASE}/api/simulation/fault`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fault }),
+      }).catch(() => undefined);
+    }
+    setCfg((prev) => {
+      if (fault === 'clear') {
+        lastCueRef.current = '';
+        return {
+          ...prev,
+          cameraStatus: 'ok',
+          imuStatus: 'ok',
+          calibrated: true,
+          activeFaults: [],
+        };
+      }
+      const nextFaults = prev.activeFaults.includes(fault) ? prev.activeFaults : [...prev.activeFaults, fault];
+      return {
+        ...prev,
+        cameraStatus:
+          fault === 'camera_occluded'
+            ? 'occluded'
+            : fault === 'camera_disconnected'
+              ? 'disconnected'
+              : prev.cameraStatus,
+        imuStatus: fault === 'imu_disconnected' ? 'disconnected' : prev.imuStatus,
+        calibrated: fault === 'calibration_missing' ? false : prev.calibrated,
+        activeFaults: nextFaults,
+      };
+    });
+  };
+
+  const safetyMeta = SAFETY_STYLES[bundle.fusion.safety_state];
+  const filteredAlerts =
+    alertFilter === 'all' ? alerts : alerts.filter((a) => a.severity === alertFilter);
+  const det = bundle.ai.detections[0];
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      {/* Persistent MOCK / PLACEHOLDER warning bar */}
+      <div className="border-b border-amber-500/30 bg-amber-950/40 px-4 py-1.5 text-center text-xs font-medium text-amber-200">
+        <span className="mr-2 rounded bg-amber-500/20 px-1.5 py-0.5 font-mono font-bold text-amber-300">
+          MOCK / PLACEHOLDER
+        </span>
+        Chế độ mô phỏng kiểm thử kiến trúc & UI — Không phải số liệu thực nghiệm thật.
+      </div>
+
+      {/* Header */}
+      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/20 text-sky-400">
+                <Activity className="h-4 w-4" />
+              </div>
+              <div>
+                <h1 className="text-base font-bold tracking-tight text-white">NervousWalk V1</h1>
+                <p className="text-[11px] text-slate-400">
+                  Gậy hỗ trợ di chuyển thông minh · AI & IMU Geometric Compensation
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium ${
+                wsConnected
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+              }`}
+            >
+              {wsConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+              {wsConnected ? 'WS Connected (FastAPI)' : 'Backend Offline · Local Mock'}
+            </span>
+
+            <button
+              onClick={() => setAudioEnabled((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium transition ${
+                audioEnabled
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600'
+              }`}
+            >
+              {audioEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              {audioEnabled ? 'Audio Cue: ON' : 'Audio Cue: OFF'}
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation tabs */}
+        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 sm:px-6">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        {/* Global safety state bar */}
+        <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${safetyMeta.bg}`}>
+          <div className="flex items-center gap-2.5 text-sm font-semibold">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{safetyMeta.label}</span>
+          </div>
+          <span className="font-mono text-xs opacity-80">reason_code: {bundle.fusion.reason_code}</span>
+        </div>
+
+        {/* 1. LIVE EXPERIMENT */}
+        {activeTab === 'live' && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-4 lg:col-span-2">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-semibold text-white">
+                    RGB Camera Viewport (Simulated Placeholder)
+                  </div>
+                  <div className="font-mono text-xs text-slate-400">
+                    frame #{bundle.ai.frame_id} · latency:{' '}
+                    {bundle.ai.inference_latency_ms !== null ? `${bundle.ai.inference_latency_ms} ms` : '—'}
+                  </div>
+                </div>
+
+                {/* SVG simulated camera feed with ground-plane grid */}
+                <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950">
+                  {bundle.ai.camera_status === 'ok' ? (
+                    <svg viewBox="0 0 640 360" className="h-full w-full">
+                      <defs>
+                        <linearGradient id="groundGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#0f172a" />
+                          <stop offset="100%" stopColor="#1e293b" />
+                        </linearGradient>
+                      </defs>
+                      <rect width="640" height="360" fill="url(#groundGrad)" />
+                      {/* Horizon & perspective ground lines */}
+                      <line x1="0" y1="110" x2="640" y2="110" stroke="#334155" strokeDasharray="6 6" />
+                      <line x1="220" y1="110" x2="40" y2="360" stroke="#1e293b" />
+                      <line x1="320" y1="110" x2="320" y2="360" stroke="#1e293b" />
+                      <line x1="420" y1="110" x2="600" y2="360" stroke="#1e293b" />
+                      <text x="16" y="28" fill="#fbbf24" fontSize="12" fontFamily="monospace">
+                        SIMULATION PLACEHOLDER · NOT REAL CAMERA FEED
+                      </text>
+                      {det && (
+                        <g>
+                          <rect
+                            x={det.bbox_norm.x * 640}
+                            y={det.bbox_norm.y * 360}
+                            width={det.bbox_norm.w * 640}
+                            height={det.bbox_norm.h * 360}
+                            fill="rgba(244,63,94,0.12)"
+                            stroke="#fb7185"
+                            strokeWidth="2.5"
+                            rx="6"
+                          />
+                          <text
+                            x={det.bbox_norm.x * 640 + 8}
+                            y={det.bbox_norm.y * 360 - 8}
+                            fill="#fda4af"
+                            fontSize="13"
+                            fontFamily="monospace"
+                          >
+                            {det.terrain_class} · conf: N/A (placeholder)
+                          </text>
+                        </g>
+                      )}
+                    </svg>
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-400">
+                      <CameraOff className="h-10 w-10 text-amber-400" />
+                      <div className="font-mono text-sm font-semibold text-amber-200">
+                        camera_status: {bundle.ai.camera_status.toUpperCase()}
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Hệ thống phát trạng thái <span className="font-mono">unavailable</span> (không suy đoán đường an toàn).
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Baseline A vs Method B comparison */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+                  <div className="text-xs text-slate-400">Baseline A (Fixed Angle)</div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-slate-100">
+                    {bundle.fusion.baseline_a_distance_m !== null
+                      ? `${bundle.fusion.baseline_a_distance_m.toFixed(3)} m`
+                      : 'unavailable'}
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500">Không bù góc nghiêng IMU</div>
+                </div>
+                <div className="rounded-2xl border border-sky-500/40 bg-sky-500/10 p-4">
+                  <div className="text-xs text-sky-300">Method B (Camera + IMU)</div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-white">
+                    {bundle.fusion.method_b_distance_m !== null
+                      ? `${bundle.fusion.method_b_distance_m.toFixed(3)} m`
+                      : 'unavailable'}
+                  </div>
+                  <div className="mt-1 text-[11px] text-sky-200/70">
+                    pitch hiển thị: {radToDeg(bundle.fusion.tilt_pitch_rad)}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+                  <div className="text-xs text-slate-400">Ground Truth (Mục tiêu demo)</div>
+                  <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
+                    {cfg.targetDistanceM.toFixed(2)} m
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500">sync_delta: {bundle.fusion.sync_delta_ms ?? '—'} ms</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right controls */}
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white">Điều khiển mô phỏng</h3>
+                  <button
+                    onClick={() => sendConfig({ running: !cfg.running })}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700"
+                  >
+                    {cfg.running ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                    {cfg.running ? 'Pause' : 'Resume'}
+                  </button>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs text-slate-400">Lớp địa hình (4 lớp V1)</label>
+                  <select
+                    value={cfg.terrainClass}
+                    onChange={(e) => sendConfig({ terrainClass: e.target.value as TerrainClass })}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                  >
+                    {Object.entries(TERRAIN_LABELS).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between text-xs text-slate-400">
+                    <span>Góc nghiêng IMU (hiển thị °)</span>
+                    <span className="font-mono text-sky-300">{cfg.tiltDeg > 0 ? `+${cfg.tiltDeg}°` : `${cfg.tiltDeg}°`}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-20}
+                    max={20}
+                    step={5}
+                    value={cfg.tiltDeg}
+                    onChange={(e) => sendConfig({ tiltDeg: Number(e.target.value) })}
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex justify-between text-xs text-slate-400">
+                    <span>Khoảng cách mục tiêu (m)</span>
+                    <span className="font-mono text-emerald-300">{cfg.targetDistanceM.toFixed(1)} m</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={1.5}
+                    step={0.5}
+                    value={cfg.targetDistanceM}
+                    onChange={(e) => sendConfig({ targetDistanceM: Number(e.target.value) })}
+                    className="w-full accent-emerald-400"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-amber-500/30 bg-slate-900/60 p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold text-amber-200">Giả lập sự cố (Fail-Safe Test)</h3>
+                <p className="text-xs text-slate-400">
+                  Kiểm chứng hệ thống chuyển sang <code className="text-amber-300">unavailable / uncertain</code>.
+                </p>
+                <div className="grid grid-cols-1 gap-2">
+                  <button
+                    onClick={() => triggerFault('camera_occluded')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-xs hover:border-amber-500/50"
+                  >
+                    Che camera (<span className="font-mono text-amber-300">camera_occluded</span>)
+                  </button>
+                  <button
+                    onClick={() => triggerFault('camera_disconnected')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-xs hover:border-amber-500/50"
+                  >
+                    Mất camera (<span className="font-mono text-amber-300">camera_disconnected</span>)
+                  </button>
+                  <button
+                    onClick={() => triggerFault('imu_disconnected')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-xs hover:border-amber-500/50"
+                  >
+                    Ngắt IMU (<span className="font-mono text-amber-300">imu_disconnected</span>)
+                  </button>
+                  <button
+                    onClick={() => triggerFault('calibration_missing')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-left text-xs hover:border-amber-500/50"
+                  >
+                    Thiếu hiệu chuẩn (<span className="font-mono text-amber-300">calibration_missing</span>)
+                  </button>
+                  <button
+                    onClick={() => triggerFault('clear')}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Đặt lại bình thường
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. SENSOR MONITOR */}
+        {activeTab === 'sensors' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="text-xs text-slate-400">IMU Status</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-white">{bundle.iot.imu_status}</div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="text-xs text-slate-400">Calibrated</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-white">
+                  {bundle.iot.calibrated ? 'true' : 'false'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="text-xs text-slate-400">Pitch (rad → hiển thị °)</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-sky-300">
+                  {bundle.iot.pitch_rad ?? '—'} rad ({radToDeg(bundle.iot.pitch_rad)})
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+                <div className="text-xs text-slate-400">Sample Rate</div>
+                <div className="mt-1 font-mono text-sm font-semibold text-white">{bundle.iot.sample_rate_hz} Hz</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <Sparkline values={axHistory} label="Accel X (accel_mps2.x)" unit="m/s²" color="#38bdf8" />
+              <Sparkline values={azHistory} label="Accel Z (accel_mps2.z)" unit="m/s²" color="#34d399" />
+              <Sparkline values={pitchHistory} label="Pitch (UI display °)" unit="°" color="#fbbf24" />
+            </div>
+
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+              <div className="mb-2 text-xs font-semibold text-slate-300">Latest `iot_imu` JSON Packet</div>
+              <pre className="overflow-x-auto rounded-xl bg-slate-950 p-3 font-mono text-xs text-slate-300">
+                {JSON.stringify(bundle.iot, null, 2)}
+              </pre>
+            </div>
+          </div>
+        )}
+
+        {/* 3. SAFETY / ALERT STREAM */}
+        {activeTab === 'alerts' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-white">Safety / Alert Event Stream</h2>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {(['all', 'critical', 'warning', 'uncertain', 'info'] as const).map((sev) => (
+                  <button
+                    key={sev}
+                    onClick={() => setAlertFilter(sev)}
+                    className={`rounded-full border px-3 py-1 font-medium capitalize ${
+                      alertFilter === sev
+                        ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                        : 'border-slate-700 bg-slate-900 text-slate-400'
+                    }`}
+                  >
+                    {sev}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {filteredAlerts.map((a) => (
+                <div
+                  key={`${a.event_id}-${a.timestamp_ms}`}
+                  className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-sm"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono font-semibold text-slate-300">{a.event_id}</span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] uppercase text-sky-300">
+                        {a.severity}
+                      </span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-200">
+                        {a.safety_state}
+                      </span>
+                      <span className="font-mono text-slate-500">cue: {a.audio_cue}</span>
+                    </div>
+                    <p className="text-slate-200">{a.message}</p>
+                  </div>
+                  <div className="font-mono text-xs text-slate-500">
+                    {a.timestamp_ms} ms
+                    {a.distance_m !== null && <div className="text-right text-slate-300">{a.distance_m.toFixed(2)} m</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 4. EXPERIMENT RESULTS */}
+        {activeTab === 'results' && <ExperimentResultsView />}
+
+        {/* 5. SYSTEM STATUS */}
+        {activeTab === 'status' && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+              <h2 className="text-base font-semibold text-white">Trạng thái module hệ thống</h2>
+              {[
+                { name: 'RGB Camera Input', ok: bundle.ai.camera_status === 'ok', detail: bundle.ai.camera_status },
+                { name: 'ESP32 + MPU6050 IMU', ok: bundle.iot.imu_status === 'ok', detail: bundle.iot.imu_status },
+                { name: 'Calibration Matrix', ok: bundle.iot.calibrated, detail: bundle.iot.calibrated ? 'loaded' : 'missing' },
+                { name: 'Fusion Engine', ok: bundle.fusion.fusion_status === 'valid', detail: bundle.fusion.fusion_status },
+                { name: 'FastAPI WebSocket', ok: wsConnected, detail: wsConnected ? 'connected' : 'offline (local mock active)' },
+                { name: 'Local Audio Cue', ok: audioEnabled, detail: audioEnabled ? 'armed' : 'muted' },
+              ].map((m) => (
+                <div
+                  key={m.name}
+                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-sm"
+                >
+                  <span className="text-slate-200">{m.name}</span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 font-mono text-xs ${
+                      m.ok ? 'text-emerald-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {m.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+                    {m.detail}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+              <h2 className="text-base font-semibold text-white">Biên phạm vi NervousWalk V1</h2>
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">IN SCOPE</h3>
+                <ul className="space-y-1 text-xs text-slate-300">
+                  <li>• RGB camera/video + 4 lớp địa hình (`normal`, `uneven_surface`, `pothole`, `step`)</li>
+                  <li>• ESP32 + MPU6050 IMU streaming kèm timestamp (`ms`, `m/s²`, `rad/s`)</li>
+                  <li>• Laptop AI inference + hiệu chỉnh hình học mặt phẳng đất có điều kiện</li>
+                  <li>• Cảnh báo âm thanh cục bộ + FastAPI WebSocket + Dashboard 5 màn hình</li>
+                </ul>
+              </div>
+              <div>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-rose-300">OUT OF SCOPE (KHÔNG XÂY)</h3>
+                <ul className="space-y-1 text-xs text-slate-400">
+                  <li>• 3D Digital Twin</li>
+                  <li>• GPS tracking & SOS calling</li>
+                  <li>• Mobile apps (iOS/Android), patient accounts/EHR</li>
+                  <li>• Robotic balancing/exoskeleton & clinical safety claims</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. ARCHITECTURE TAB */}
+        {activeTab === 'architecture' && <ArchitectureView />}
+      </main>
+    </div>
+  );
+}

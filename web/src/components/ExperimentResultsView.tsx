@@ -1,0 +1,169 @@
+import { useState, type ChangeEvent } from 'react';
+import { FileSpreadsheet, Upload } from 'lucide-react';
+import { calcMaeRmse, parseExperimentCsv } from '../lib/simulator';
+import type { ExperimentRow } from '../types';
+
+const TILTS = [-20, -10, 0, 10, 20];
+const DISTANCES = [0.5, 1.0, 1.5];
+
+export function ExperimentResultsView() {
+  const [rows, setRows] = useState<ExperimentRow[]>([]);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseExperimentCsv(text);
+      if (!parsed.length) {
+        setError('Không tìm thấy dòng hợp lệ (cần cột: tilt_deg, ground_truth_m, baseline_a_m, method_b_m).');
+        setRows([]);
+        return;
+      }
+      setRows(parsed);
+      setFileName(file.name);
+      setError(null);
+    } catch {
+      setError('Không thể đọc file CSV.');
+    }
+  };
+
+  const pairsA: Array<[number, number]> = rows
+    .filter((r) => r.baseline_a_m !== null)
+    .map((r) => [r.baseline_a_m as number, r.ground_truth_m]);
+  const pairsB: Array<[number, number]> = rows
+    .filter((r) => r.method_b_m !== null)
+    .map((r) => [r.method_b_m as number, r.ground_truth_m]);
+  const statsA = calcMaeRmse(pairsA);
+  const statsB = calcMaeRmse(pairsB);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+        <div>
+          <h2 className="text-lg font-semibold text-white">
+            Experiment Results — Ma trận đánh giá 5 góc × 3 cự ly
+          </h2>
+          <p className="text-sm text-slate-400">
+            So sánh Baseline A (Camera only, góc cố định) vs Method B (Camera + IMU bù hình học).{' '}
+            <strong className="text-amber-300">Không hard-code kết quả giả.</strong>
+          </p>
+        </div>
+
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition hover:bg-sky-500/20">
+          <Upload className="h-4 w-4" />
+          <span>Import CSV thực nghiệm</span>
+          <input type="file" accept=".csv" onChange={handleUpload} className="hidden" />
+        </label>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-sm text-rose-200">
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+            Baseline A · Camera Only (fixed angle)
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 font-mono">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <div className="text-xs text-slate-400">MAE (m)</div>
+              <div className="mt-1 text-xl font-semibold text-slate-100">
+                {statsA.mae !== null ? statsA.mae.toFixed(4) : 'Awaiting Data'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <div className="text-xs text-slate-400">RMSE (m)</div>
+              <div className="mt-1 text-xl font-semibold text-slate-100">
+                {statsA.rmse !== null ? statsA.rmse.toFixed(4) : 'Awaiting Data'}
+              </div>
+            </div>
+          </div>
+          <div className="mt-2 text-xs text-slate-500">Số mẫu hợp lệ: {statsA.n}</div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+          <div className="text-xs font-medium uppercase tracking-wider text-sky-300">
+            Method B · Camera + IMU Compensation
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 font-mono">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <div className="text-xs text-slate-400">MAE (m)</div>
+              <div className="mt-1 text-xl font-semibold text-slate-100">
+                {statsB.mae !== null ? statsB.mae.toFixed(4) : 'Awaiting Data'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <div className="text-xs text-slate-400">RMSE (m)</div>
+              <div className="mt-1 text-xl font-semibold text-slate-100">
+                {statsB.rmse !== null ? statsB.rmse.toFixed(4) : 'Awaiting Data'}
+              </div>
+            </div>
+          </div>
+          <div className="mt-2 text-xs text-slate-500">Số mẫu hợp lệ: {statsB.n}</div>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="mb-3 flex items-center justify-between text-xs text-slate-400">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+            <FileSpreadsheet className="h-4 w-4 text-sky-400" />
+            {fileName ? `Đã nạp file: ${fileName}` : 'Template trống — chờ dữ liệu thực nghiệm (fusion/samples/experiment_matrix_template.csv)'}
+          </span>
+          <span>Đơn vị sai số: m | Góc hiển thị: °</span>
+        </div>
+        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-800 text-slate-400">
+              <th className="px-3 py-2">Cự ly \ Góc nghiêng</th>
+              {TILTS.map((t) => (
+                <th key={t} className="px-3 py-2 font-mono">
+                  {t > 0 ? `+${t}°` : `${t}°`}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {DISTANCES.map((d) => (
+              <tr key={d} className="border-b border-slate-800/60">
+                <td className="px-3 py-3 font-mono font-semibold text-slate-200">{d.toFixed(1)} m</td>
+                {TILTS.map((t) => {
+                  const cellRows = rows.filter(
+                    (r) => Math.abs(r.ground_truth_m - d) < 0.05 && Math.abs(r.tilt_deg - t) < 1
+                  );
+                  const a = calcMaeRmse(
+                    cellRows
+                      .filter((r) => r.baseline_a_m !== null)
+                      .map((r) => [r.baseline_a_m as number, r.ground_truth_m])
+                  );
+                  const b = calcMaeRmse(
+                    cellRows
+                      .filter((r) => r.method_b_m !== null)
+                      .map((r) => [r.method_b_m as number, r.ground_truth_m])
+                  );
+                  return (
+                    <td key={`${d}-${t}`} className="px-3 py-3 font-mono text-slate-300">
+                      {a.n === 0 && b.n === 0 ? (
+                        <span className="text-slate-600">— (chưa có mẫu)</span>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <div>A: {a.mae !== null ? `${a.mae}m` : '—'}</div>
+                          <div className="text-sky-300">B: {b.mae !== null ? `${b.mae}m` : '—'}</div>
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "timestamp_ms": 1734674400000,
+  "frame_id": 1,
+  "camera_status": "ok",
+  "inference_latency_ms": 42.0,
+  "data_source": "simulation_placeholder",
+  "is_mock": true,
+  "detections": [
+    {
+      "terrain_class": "pothole",
+      "confidence": 0.0,
+      "bbox_norm": { "x": 0.35, "y": 0.55, "w": 0.30, "h": 0.22 }
+    }
+  ]
+}

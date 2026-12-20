@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nervouswalk.local/schemas/ai_detection.schema.json",
+  "title": "NervousWalk V1 AI Detection Contract",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "timestamp_ms",
+    "frame_id",
+    "camera_status",
+    "data_source",
+    "is_mock",
+    "detections"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "timestamp_ms": { "type": "integer", "minimum": 0 },
+    "frame_id": { "type": "integer", "minimum": 0 },
+    "camera_status": { "enum": ["ok", "occluded", "disconnected"] },
+    "inference_latency_ms": { "type": ["number", "null"], "minimum": 0 },
+    "data_source": { "enum": ["live_camera", "replay", "simulation_placeholder"] },
+    "is_mock": { "type": "boolean" },
+    "detections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["terrain_class", "confidence", "bbox_norm"],
+        "properties": {
+          "terrain_class": { "enum": ["normal", "uneven_surface", "pothole", "step"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "bbox_norm": {
+            "type": "object",
+            "required": ["x", "y", "w", "h"],
+            "properties": {
+              "x": { "type": "number", "minimum": 0, "maximum": 1 },
+              "y": { "type": "number", "minimum": 0, "maximum": 1 },
+              "w": { "type": "number", "minimum": 0, "maximum": 1 },
+              "h": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

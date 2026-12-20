@@ -1,0 +1,16 @@
+tilt_deg,ground_truth_m,baseline_a_m,method_b_m,terrain_class,notes
+-20,0.5,,,normal,template_row_awaiting_real_measurement
+-10,0.5,,,normal,template_row_awaiting_real_measurement
+0,0.5,,,normal,template_row_awaiting_real_measurement
+10,0.5,,,normal,template_row_awaiting_real_measurement
+20,0.5,,,normal,template_row_awaiting_real_measurement
+-20,1.0,,,pothole,template_row_awaiting_real_measurement
+-10,1.0,,,pothole,template_row_awaiting_real_measurement
+0,1.0,,,pothole,template_row_awaiting_real_measurement
+10,1.0,,,pothole,template_row_awaiting_real_measurement
+20,1.0,,,pothole,template_row_awaiting_real_measurement
+-20,1.5,,,step,template_row_awaiting_real_measurement
+-10,1.5,,,step,template_row_awaiting_real_measurement
+0,1.5,,,step,template_row_awaiting_real_measurement
+10,1.5,,,step,template_row_awaiting_real_measurement
+20,1.5,,,step,template_row_awaiting_real_measurement

@@ -1,0 +1,40 @@
+# Dependencies
+node_modules
+node_modules/
+web/node_modules
+web/node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Builds
+dist/
+web/dist/
+build/
+*.tsbuildinfo
+
+# Secrets & Environment
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Privacy / Raw Identifiable Media & Personal Health Data
+*.mp4
+*.avi
+*.mov
+*.mkv
+data/raw/
+data/private/
+data/identifiable/
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+*.swp

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nervouswalk.local/schemas/fusion_estimate.schema.json",
+  "title": "NervousWalk V1 Fusion Estimate Contract",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "timestamp_ms",
+    "fusion_status",
+    "safety_state",
+    "terrain_class",
+    "baseline_a_distance_m",
+    "method_b_distance_m",
+    "tilt_pitch_rad",
+    "calibration_applied",
+    "reason_code",
+    "data_source",
+    "is_mock"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "timestamp_ms": { "type": "integer", "minimum": 0 },
+    "fusion_status": { "enum": ["valid", "uncertain", "unavailable"] },
+    "safety_state": { "enum": ["caution", "warning", "uncertain", "unavailable"] },
+    "terrain_class": { "enum": ["normal", "uneven_surface", "pothole", "step", "unknown"] },
+    "baseline_a_distance_m": { "type": ["number", "null"], "minimum": 0 },
+    "method_b_distance_m": { "type": ["number", "null"], "minimum": 0 },
+    "ground_truth_distance_m": { "type": ["number", "null"], "minimum": 0 },
+    "tilt_pitch_rad": { "type": ["number", "null"] },
+    "calibration_applied": { "type": "boolean" },
+    "reason_code": { "type": "string" },
+    "sync_delta_ms": { "type": ["number", "null"], "minimum": 0 },
+    "data_source": { "enum": ["live_fusion", "replay", "simulation_placeholder"] },
+    "is_mock": { "type": "boolean" }
+  }
+}

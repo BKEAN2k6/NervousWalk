@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nervouswalk.local/schemas/alert_event.schema.json",
+  "title": "NervousWalk V1 Alert Event Contract",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "timestamp_ms",
+    "severity",
+    "safety_state",
+    "terrain_class",
+    "distance_m",
+    "audio_cue",
+    "message",
+    "data_source",
+    "is_mock"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "event_id": { "type": "string" },
+    "timestamp_ms": { "type": "integer", "minimum": 0 },
+    "severity": { "enum": ["info", "warning", "critical", "uncertain"] },
+    "safety_state": { "enum": ["caution", "warning", "uncertain", "unavailable"] },
+    "terrain_class": { "enum": ["normal", "uneven_surface", "pothole", "step", "unknown"] },
+    "distance_m": { "type": ["number", "null"], "minimum": 0 },
+    "audio_cue": { "enum": ["none", "double_beep", "rapid_beep", "fault_tone"] },
+    "message": { "type": "string" },
+    "data_source": { "enum": ["live_alert", "replay", "simulation_placeholder"] },
+    "is_mock": { "type": "boolean" }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "NervousWalk: Start Backend (FastAPI)",
+      "type": "shell",
+      "command": "cd backend && (test -d .venv || python3 -m venv .venv) && . .venv/bin/activate && pip install -r requirements.txt && uvicorn app.main:app --reload --port 8000",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "NervousWalk: Start Frontend (Vite)",
+      "type": "shell",
+      "command": "cd web && (test -d node_modules || npm install) && npm run dev",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "NervousWalk: Start Full Demo",
+      "dependsOn": [
+        "NervousWalk: Start Backend (FastAPI)",
+        "NervousWalk: Start Frontend (Vite)"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}
