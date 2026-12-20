@@ -4,12 +4,14 @@ import {
   AlertTriangle,
   ArrowRight,
   Camera,
+  Code2,
   Cpu,
   GitCompare,
   Monitor,
   ShieldAlert,
   Volume2,
 } from 'lucide-react';
+import type { TelemetryBundle } from '../types';
 
 interface LayerNode {
   id: string;
@@ -133,8 +135,13 @@ const NODES: LayerNode[] = [
   },
 ];
 
-export function ArchitectureView() {
+interface ArchitectureViewProps {
+  bundle?: TelemetryBundle;
+}
+
+export function ArchitectureView({ bundle }: ArchitectureViewProps) {
   const [selectedId, setSelectedId] = useState<string>('fusion');
+  const [contractTab, setContractTab] = useState<'ai' | 'iot' | 'fusion' | 'alert'>('fusion');
   const selected = NODES.find((n) => n.id === selectedId) ?? NODES[0];
 
   return (
@@ -277,6 +284,35 @@ export function ArchitectureView() {
           <p className="text-sm leading-relaxed text-amber-100/90">{selected.failureBehavior}</p>
         </div>
       </div>
+
+      {bundle && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Code2 className="h-4 w-4 text-sky-400" />
+              <span>Live JSON Contract Inspector (4 Contracts)</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {(['ai', 'iot', 'fusion', 'alert'] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setContractTab(k)}
+                  className={`rounded-lg border px-2.5 py-1 font-mono ${
+                    contractTab === k
+                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+          <pre className="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs text-slate-300">
+            {JSON.stringify(bundle[contractTab], null, 2)}
+          </pre>
+        </div>
+      )}
     </div>
   );
 }

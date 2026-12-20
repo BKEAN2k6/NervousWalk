@@ -1,15 +1,21 @@
 import { useState, type ChangeEvent } from 'react';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
 import { calcMaeRmse, parseExperimentCsv } from '../lib/simulator';
 import type { ExperimentRow } from '../types';
 
 const TILTS = [-20, -10, 0, 10, 20];
 const DISTANCES = [0.5, 1.0, 1.5];
+const API_BASE = 'http://localhost:8000';
 
-export function ExperimentResultsView() {
+interface ExperimentResultsViewProps {
+  wsConnected?: boolean;
+}
+
+export function ExperimentResultsView({ wsConnected = false }: ExperimentResultsViewProps) {
   const [rows, setRows] = useState<ExperimentRow[]>([]);
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [syncSource, setSyncSource] = useState<'local' | 'backend'>('local');
 
   const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -22,11 +28,35 @@ export function ExperimentResultsView() {
         setRows([]);
         return;
       }
+      if (wsConnected) {
+        try {
+          const res = await fetch(`${API_BASE}/api/experiment/upload`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: file.name, csv_text: text }),
+          });
+          setSyncSource(res.ok ? 'backend' : 'local');
+        } catch {
+          setSyncSource('local');
+        }
+      } else {
+        setSyncSource('local');
+      }
       setRows(parsed);
       setFileName(file.name);
       setError(null);
     } catch {
       setError('Không thể đọc file CSV.');
+    }
+  };
+
+  const handleReset = () => {
+    setRows([]);
+    setFileName(null);
+    setError(null);
+    setSyncSource('local');
+    if (wsConnected) {
+      void fetch(`${API_BASE}/api/experiment/reset`, { method: 'POST' }).catch(() => undefined);
     }
   };
 
@@ -52,11 +82,22 @@ export function ExperimentResultsView() {
           </p>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition hover:bg-sky-500/20">
-          <Upload className="h-4 w-4" />
-          <span>Import CSV thực nghiệm</span>
-          <input type="file" accept=".csv" onChange={handleUpload} className="hidden" />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition hover:bg-sky-500/20">
+            <Upload className="h-4 w-4" />
+            <span>Import CSV thực nghiệm</span>
+            <input type="file" accept=".csv" onChange={handleUpload} className="hidden" />
+          </label>
+          {rows.length > 0 && (
+            <button
+              onClick={handleReset}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset ({syncSource === 'backend' ? 'FastAPI' : 'Local'})
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (

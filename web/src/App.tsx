@@ -84,10 +84,12 @@ export default function App() {
   const [cfg, setCfg] = useState<SimConfig>(INITIAL_CFG);
   const [wsConnected, setWsConnected] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
+  const [replayActive, setReplayActive] = useState(false);
   const [alertFilter, setAlertFilter] = useState<'all' | 'critical' | 'warning' | 'uncertain' | 'info'>('all');
 
   const frameRef = useRef(0);
   const eventRef = useRef(0);
+  const replayIdxRef = useRef(0);
   const cfgRef = useRef(cfg);
   const lastCueRef = useRef<string>('');
   cfgRef.current = cfg;
@@ -158,6 +160,54 @@ export default function App() {
     }, 650);
     return () => window.clearInterval(timer);
   }, [wsConnected, cfg.running, audioEnabled]);
+
+  // Local replay scenario sequencer when FastAPI WebSocket is offline
+  useEffect(() => {
+    if (wsConnected || !replayActive) return;
+    const seq: Array<{
+      tiltDeg: number;
+      terrainClass: TerrainClass;
+      targetDistanceM: number;
+      cameraStatus: 'ok' | 'occluded';
+      imuStatus: 'ok' | 'disconnected';
+      calibrated: boolean;
+    }> = [
+      { tiltDeg: 0, terrainClass: 'normal', targetDistanceM: 1.0, cameraStatus: 'ok', imuStatus: 'ok', calibrated: true },
+      { tiltDeg: 10, terrainClass: 'pothole', targetDistanceM: 1.0, cameraStatus: 'ok', imuStatus: 'ok', calibrated: true },
+      { tiltDeg: 20, terrainClass: 'step', targetDistanceM: 0.5, cameraStatus: 'ok', imuStatus: 'ok', calibrated: true },
+      { tiltDeg: 10, terrainClass: 'pothole', targetDistanceM: 1.0, cameraStatus: 'occluded', imuStatus: 'ok', calibrated: true },
+      { tiltDeg: 10, terrainClass: 'step', targetDistanceM: 1.0, cameraStatus: 'ok', imuStatus: 'disconnected', calibrated: true },
+      { tiltDeg: -10, terrainClass: 'uneven_surface', targetDistanceM: 1.5, cameraStatus: 'ok', imuStatus: 'ok', calibrated: true },
+    ];
+    const timer = window.setInterval(() => {
+      const step = seq[replayIdxRef.current % seq.length];
+      replayIdxRef.current += 1;
+      setCfg((prev) => ({
+        ...prev,
+        ...step,
+        running: true,
+        activeFaults: [
+          ...(step.cameraStatus === 'occluded' ? ['camera_occluded'] : []),
+          ...(step.imuStatus === 'disconnected' ? ['imu_disconnected'] : []),
+        ],
+      }));
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [wsConnected, replayActive]);
+
+  const toggleReplay = () => {
+    setReplayActive((prev) => {
+      const next = !prev;
+      if (wsConnected) {
+        void fetch(`${API_BASE}/api/simulation/replay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: next }),
+        }).catch(() => undefined);
+      }
+      return next;
+    });
+  };
 
   const sendConfig = (patch: Partial<SimConfig>) => {
     setCfg((prev) => {
@@ -258,6 +308,18 @@ export default function App() {
               {wsConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
               {wsConnected ? 'WS Connected (FastAPI)' : 'Backend Offline · Local Mock'}
             </span>
+
+            <button
+              onClick={toggleReplay}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium transition ${
+                replayActive
+                  ? 'border-violet-500/50 bg-violet-500/20 text-violet-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-600'
+              }`}
+            >
+              {replayActive ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              {replayActive ? 'Stop Scenario' : 'Chạy kịch bản mẫu'}
+            </button>
 
             <button
               onClick={() => setAudioEnabled((v) => !v)}
@@ -607,7 +669,7 @@ export default function App() {
         )}
 
         {/* 4. EXPERIMENT RESULTS */}
-        {activeTab === 'results' && <ExperimentResultsView />}
+        {activeTab === 'results' && <ExperimentResultsView wsConnected={wsConnected} />}
 
         {/* 5. SYSTEM STATUS */}
         {activeTab === 'status' && (
@@ -664,7 +726,7 @@ export default function App() {
         )}
 
         {/* 6. ARCHITECTURE TAB */}
-        {activeTab === 'architecture' && <ArchitectureView />}
+        {activeTab === 'architecture' && <ArchitectureView bundle={bundle} />}
       </main>
     </div>
   );
