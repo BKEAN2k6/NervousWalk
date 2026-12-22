@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import math
+import os
 import random
 import time
 from pathlib import Path
@@ -38,10 +39,13 @@ app = FastAPI(
     ),
 )
 
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
+_cors_origins = ["*"] if _raw_origins == "*" else [o.strip() for o in _raw_origins.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials=_cors_origins != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -238,6 +242,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "project": "NervousWalk V1",
         "mode": "simulation_placeholder",
+        "ai_backend": os.getenv("NERVOUSWALK_AI_BACKEND", "yolo_onnx_edge"),
         "is_mock": True,
     }
 
@@ -413,11 +418,4 @@ async def websocket_telemetry(ws: WebSocket) -> None:
                 state.terrain_class = step_cfg["terrain_class"]
                 state.target_distance_m = step_cfg["distance_m"]
                 _apply_fault(step_cfg["fault"])
-                replay_step += 1
-            packet = build_telemetry_packet()
-            packet["replay_active"] = replay_active
-            await ws.send_json(packet)
-            tick += 1
-            await asyncio.sleep(0.5 if state.running else 1.0)
-    except WebSocketDisconnect:
-        return
+                replay_

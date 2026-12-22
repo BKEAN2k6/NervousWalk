@@ -1,0 +1,9 @@
+# Lightweight CPU-only dependencies for Render Free Tier (512 MB RAM)
+# Uses ONNX Runtime CPU (yolo_onnx_edge 416 INT8) instead of heavy PyTorch/CUDA.
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+python-multipart>=0.0.12
+numpy>=1.26.0,<2.3.0
+onnxruntime>=1.19.0
+opencv-python-headless>=4.10.0.84

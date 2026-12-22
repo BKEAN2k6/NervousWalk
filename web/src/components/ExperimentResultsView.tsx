@@ -1,11 +1,11 @@
 import { useState, type ChangeEvent } from 'react';
 import { Download, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
+import { API_BASE } from '../lib/config';
 import { calcMaeRmse, parseExperimentCsv } from '../lib/simulator';
 import type { ExperimentRow } from '../types';
 
 const TILTS = [-20, -10, 0, 10, 20];
 const DISTANCES = [0.5, 1.0, 1.5];
-const API_BASE = 'http://localhost:8000';
 
 const CSV_TEMPLATE = [
   'tilt_deg,ground_truth_m,baseline_a_m,method_b_m,terrain_class,notes',
