@@ -1,11 +1,18 @@
 import { useState, type ChangeEvent } from 'react';
-import { FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
 import { calcMaeRmse, parseExperimentCsv } from '../lib/simulator';
 import type { ExperimentRow } from '../types';
 
 const TILTS = [-20, -10, 0, 10, 20];
 const DISTANCES = [0.5, 1.0, 1.5];
 const API_BASE = 'http://localhost:8000';
+
+const CSV_TEMPLATE = [
+  'tilt_deg,ground_truth_m,baseline_a_m,method_b_m,terrain_class,notes',
+  ...DISTANCES.flatMap((d) =>
+    TILTS.map((t) => `${t},${d.toFixed(1)},,,pothole,awaiting_real_measurement`)
+  ),
+].join('\n');
 
 interface ExperimentResultsViewProps {
   wsConnected?: boolean;
@@ -50,6 +57,16 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
     }
   };
 
+  const handleDownloadTemplate = () => {
+    const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'nervouswalk_experiment_matrix_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleReset = () => {
     setRows([]);
     setFileName(null);
@@ -71,20 +88,27 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
+      <div className="glass-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800/90 p-5">
         <div>
           <h2 className="text-lg font-semibold text-white">
             Experiment Results — Ma trận đánh giá 5 góc × 3 cự ly
           </h2>
           <p className="text-sm text-slate-400">
-            So sánh Baseline A (Camera only, góc cố định) vs Method B (Camera + IMU bù hình học).{' '}
-            <strong className="text-amber-300">Không hard-code kết quả giả.</strong>
+            So sánh Baseline A (Camera Only, góc cố định) vs Method B (Camera + IMU bù hình học).{' '}
+            <strong className="text-amber-300">Tuyệt đối không hard-code số liệu thực nghiệm giả.</strong>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition hover:bg-sky-500/20">
-            <Upload className="h-4 w-4" />
+          <button
+            onClick={handleDownloadTemplate}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+          >
+            <Download className="h-3.5 w-3.5 text-cyan-400" />
+            Tải CSV mẫu (5×3)
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25">
+            <Upload className="h-3.5 w-3.5" />
             <span>Import CSV thực nghiệm</span>
             <input type="file" accept=".csv" onChange={handleUpload} className="hidden" />
           </label>
@@ -107,63 +131,65 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="text-xs font-medium uppercase tracking-wider text-slate-400">
+        <div className="glass-panel rounded-2xl border border-slate-800/90 p-5">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Baseline A · Camera Only (fixed angle)
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 font-mono">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">MAE (m)</div>
-              <div className="mt-1 text-xl font-semibold text-slate-100">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <div className="text-[11px] text-slate-400">MAE (m)</div>
+              <div className="mt-1 text-xl font-bold text-slate-100">
                 {statsA.mae !== null ? statsA.mae.toFixed(4) : 'Awaiting Data'}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">RMSE (m)</div>
-              <div className="mt-1 text-xl font-semibold text-slate-100">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <div className="text-[11px] text-slate-400">RMSE (m)</div>
+              <div className="mt-1 text-xl font-bold text-slate-100">
                 {statsA.rmse !== null ? statsA.rmse.toFixed(4) : 'Awaiting Data'}
               </div>
             </div>
           </div>
-          <div className="mt-2 text-xs text-slate-500">Số mẫu hợp lệ: {statsA.n}</div>
+          <div className="mt-2.5 text-xs text-slate-500">Số mẫu hợp lệ: {statsA.n}</div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="text-xs font-medium uppercase tracking-wider text-sky-300">
+        <div className="glass-panel rounded-2xl border border-cyan-500/30 p-5">
+          <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
             Method B · Camera + IMU Compensation
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 font-mono">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">MAE (m)</div>
-              <div className="mt-1 text-xl font-semibold text-slate-100">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <div className="text-[11px] text-slate-400">MAE (m)</div>
+              <div className="mt-1 text-xl font-bold text-cyan-200">
                 {statsB.mae !== null ? statsB.mae.toFixed(4) : 'Awaiting Data'}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <div className="text-xs text-slate-400">RMSE (m)</div>
-              <div className="mt-1 text-xl font-semibold text-slate-100">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+              <div className="text-[11px] text-slate-400">RMSE (m)</div>
+              <div className="mt-1 text-xl font-bold text-cyan-200">
                 {statsB.rmse !== null ? statsB.rmse.toFixed(4) : 'Awaiting Data'}
               </div>
             </div>
           </div>
-          <div className="mt-2 text-xs text-slate-500">Số mẫu hợp lệ: {statsB.n}</div>
+          <div className="mt-2.5 text-xs text-slate-500">Số mẫu hợp lệ: {statsB.n}</div>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-        <div className="mb-3 flex items-center justify-between text-xs text-slate-400">
+      <div className="glass-panel overflow-x-auto rounded-2xl border border-slate-800/90 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
-            <FileSpreadsheet className="h-4 w-4 text-sky-400" />
-            {fileName ? `Đã nạp file: ${fileName}` : 'Template trống — chờ dữ liệu thực nghiệm (fusion/samples/experiment_matrix_template.csv)'}
+            <FileSpreadsheet className="h-4 w-4 text-cyan-400" />
+            {fileName
+              ? `Đã nạp file thực nghiệm: ${fileName}`
+              : 'Ma trận trống — chờ dữ liệu đo thật (fusion/samples/experiment_matrix_template.csv)'}
           </span>
-          <span>Đơn vị sai số: m | Góc hiển thị: °</span>
+          <span className="font-mono">Đơn vị sai số: m | Góc hiển thị: °</span>
         </div>
         <table className="w-full min-w-[640px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-slate-800 text-slate-400">
-              <th className="px-3 py-2">Cự ly \ Góc nghiêng</th>
+              <th className="px-3 py-2.5">Cự ly \ Góc nghiêng</th>
               {TILTS.map((t) => (
-                <th key={t} className="px-3 py-2 font-mono">
+                <th key={t} className="px-3 py-2.5 font-mono">
                   {t > 0 ? `+${t}°` : `${t}°`}
                 </th>
               ))}
@@ -171,7 +197,7 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
           </thead>
           <tbody>
             {DISTANCES.map((d) => (
-              <tr key={d} className="border-b border-slate-800/60">
+              <tr key={d} className="border-b border-slate-800/60 hover:bg-slate-900/40">
                 <td className="px-3 py-3 font-mono font-semibold text-slate-200">{d.toFixed(1)} m</td>
                 {TILTS.map((t) => {
                   const cellRows = rows.filter(
@@ -193,8 +219,8 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
                         <span className="text-slate-600">— (chưa có mẫu)</span>
                       ) : (
                         <div className="space-y-0.5">
-                          <div>A: {a.mae !== null ? `${a.mae}m` : '—'}</div>
-                          <div className="text-sky-300">B: {b.mae !== null ? `${b.mae}m` : '—'}</div>
+                          <div>A: {a.mae !== null ? `${a.mae} m` : '—'}</div>
+                          <div className="text-cyan-300">B: {b.mae !== null ? `${b.mae} m` : '—'}</div>
                         </div>
                       )}
                     </td>
