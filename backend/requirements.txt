@@ -2,3 +2,7 @@ fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 pydantic>=2.9.0
 pytest>=8.3.0
+
+# Optional: Live AI inference (YOLO11n V2 / Edge 416 INT8)
+# Backend still boots in simulation mode without these packages.
+# Install from repo root: pip install -r ../ai/requirements.txt

@@ -1,20 +1,24 @@
-"""FastAPI + WebSocket backend for NervousWalk V1 MVP (Simulation/Replay Mode)."""
+"""FastAPI + WebSocket backend for NervousWalk V1 MVP (Simulation + Optional Live AI)."""
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import csv
 import io
 import json
 import math
 import os
 import random
+import sys
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.logic import (
@@ -29,14 +33,39 @@ from app.logic import (
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 SCHEMAS_DIR = ROOT_DIR / "shared" / "schemas"
+AI_METRICS_PATH = ROOT_DIR / "ai" / "reports" / "eval_v2_summary.json"
+
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+try:
+    from ai.detector import estimate_distance_from_bbox_norm, select_primary_terrain_class
+    from ai.service import LiveAIService
+
+    _AI_IMPORT_ERROR: str | None = None
+    ai_service: LiveAIService | None = LiveAIService()
+except Exception as _exc:  # pragma: no cover - allows running lean backend without ML deps
+    _AI_IMPORT_ERROR = str(_exc)
+    ai_service = None
+    estimate_distance_from_bbox_norm = None  # type: ignore[assignment]
+    select_primary_terrain_class = None  # type: ignore[assignment]
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    if ai_service is not None:
+        ai_service.stop()
+
 
 app = FastAPI(
     title="NervousWalk V1 API",
-    version="1.1.0-mvp",
+    version="1.2.0-mvp",
     description=(
         "FastAPI + WebSocket backend for NervousWalk V1. "
-        "Simulation telemetry is explicitly tagged MOCK / PLACEHOLDER."
+        "Supports Simulation/Replay mode and real YOLO11n V2 / Edge 416 INT8 AI inference."
     ),
+    lifespan=lifespan,
 )
 
 _raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
@@ -85,6 +114,19 @@ class ReplayRequest(BaseModel):
     enabled: bool
 
 
+class AIStartRequest(BaseModel):
+    mode: str | None = "auto"
+    source: str | None = "replay_samples"
+    conf: float | None = Field(default=0.30, ge=0.05, le=0.95)
+
+
+class AIInferImageRequest(BaseModel):
+    filename: str = "upload.jpg"
+    image_b64: str
+    mode: str | None = "auto"
+    conf: float | None = Field(default=0.30, ge=0.05, le=0.95)
+
+
 def _apply_fault(fault: str) -> None:
     if fault == "clear":
         state.camera_status = "ok"
@@ -118,39 +160,70 @@ def _calc_mae_rmse(pairs: list[tuple[float, float]]) -> dict[str, Any]:
     return {"count": n, "mae_m": round(mae, 4), "rmse_m": round(rmse, 4)}
 
 
+def _derive_distance_m(primary_det: dict[str, Any] | None, fallback_dist_m: float) -> float:
+    if primary_det is not None and estimate_distance_from_bbox_norm is not None:
+        est = estimate_distance_from_bbox_norm(primary_det.get("bbox_norm", {}))
+        if est is not None:
+            return round(max(0.3, min(3.0, est)), 3)
+    return fallback_dist_m
+
+
 def build_telemetry_packet() -> dict[str, Any]:
     now_ms = int(time.time() * 1000)
     state.frame_id += 1
     pitch_rad = state.tilt_pitch_rad + random.uniform(-0.004, 0.004)
     roll_rad = random.uniform(-0.008, 0.008)
 
-    ai_payload: dict[str, Any] = {
-        "schema_version": "1.0",
-        "timestamp_ms": now_ms,
-        "frame_id": state.frame_id,
-        "camera_status": state.camera_status,
-        "inference_latency_ms": round(38.0 + random.uniform(-4.0, 6.0), 1)
-        if state.camera_status == "ok"
-        else None,
-        "data_source": "simulation_placeholder",
-        "is_mock": True,
-        "detections": (
-            [
-                {
-                    "terrain_class": state.terrain_class,
-                    "confidence": 0.0,  # placeholder: never invent fake model accuracy
-                    "bbox_norm": {
-                        "x": 0.34,
-                        "y": round(max(0.28, min(0.68, 0.72 - state.target_distance_m * 0.18)), 3),
-                        "w": 0.32,
-                        "h": 0.22,
-                    },
-                }
-            ]
-            if state.camera_status == "ok" and state.terrain_class != "normal"
-            else []
-        ),
-    }
+    ai_live_active = False
+    ai_device_label: str | None = None
+    active_cam_status = state.camera_status
+    active_terrain_class: TerrainClass = state.terrain_class
+    active_distance_m = state.target_distance_m
+
+    live_pkt = (
+        ai_service.get_latest_packet()
+        if (ai_service is not None and ai_service.running and state.camera_status == "ok")
+        else None
+    )
+
+    if live_pkt is not None and select_primary_terrain_class is not None:
+        ai_payload: dict[str, Any] = live_pkt
+        ai_live_active = True
+        ai_device_label = ai_service.device_label if ai_service is not None else None
+        active_cam_status = live_pkt.get("camera_status", "ok")
+        if active_cam_status == "ok":
+            p_cls, p_det = select_primary_terrain_class(live_pkt.get("detections", []))
+            active_terrain_class = p_cls  # type: ignore[assignment]
+            if p_det is not None:
+                active_distance_m = _derive_distance_m(p_det, state.target_distance_m)
+    else:
+        ai_payload = {
+            "schema_version": "1.0",
+            "timestamp_ms": now_ms,
+            "frame_id": state.frame_id,
+            "camera_status": state.camera_status,
+            "inference_latency_ms": round(38.0 + random.uniform(-4.0, 6.0), 1)
+            if state.camera_status == "ok"
+            else None,
+            "data_source": "simulation_placeholder",
+            "is_mock": True,
+            "detections": (
+                [
+                    {
+                        "terrain_class": state.terrain_class,
+                        "confidence": 0.0,  # placeholder: never invent fake model accuracy
+                        "bbox_norm": {
+                            "x": 0.34,
+                            "y": round(max(0.28, min(0.68, 0.72 - state.target_distance_m * 0.18)), 3),
+                            "w": 0.32,
+                            "h": 0.22,
+                        },
+                    }
+                ]
+                if state.camera_status == "ok" and state.terrain_class != "normal"
+                else []
+            ),
+        }
 
     imu_ok = state.imu_status == "ok"
     iot_payload: dict[str, Any] = {
@@ -177,19 +250,19 @@ def build_telemetry_packet() -> dict[str, Any]:
     }
 
     baseline_a, method_b = compute_baseline_and_compensated(
-        state.target_distance_m,
+        active_distance_m,
         pitch_rad if imu_ok else 0.0,
     )
-    if state.camera_status != "ok":
+    if active_cam_status != "ok":
         baseline_a, method_b = None, None
     elif not imu_ok or not state.calibrated:
         method_b = None
 
     fusion_status, safety_state, severity, audio_cue, reason_code, message = evaluate_safety_state(
-        camera_status=state.camera_status,
+        camera_status=active_cam_status,  # type: ignore[arg-type]
         imu_status=state.imu_status,
         calibrated=state.calibrated,
-        terrain_class=state.terrain_class,
+        terrain_class=active_terrain_class,
         distance_m=method_b if method_b is not None else baseline_a,
     )
 
@@ -198,15 +271,15 @@ def build_telemetry_packet() -> dict[str, Any]:
         "timestamp_ms": now_ms,
         "fusion_status": fusion_status,
         "safety_state": safety_state,
-        "terrain_class": state.terrain_class if state.camera_status == "ok" else "unknown",
+        "terrain_class": active_terrain_class if active_cam_status == "ok" else "unknown",
         "baseline_a_distance_m": baseline_a,
         "method_b_distance_m": method_b,
-        "ground_truth_distance_m": state.target_distance_m,
+        "ground_truth_distance_m": active_distance_m,
         "tilt_pitch_rad": round(pitch_rad, 5) if imu_ok else None,
-        "calibration_applied": bool(imu_ok and state.calibrated and state.camera_status == "ok"),
+        "calibration_applied": bool(imu_ok and state.calibrated and active_cam_status == "ok"),
         "reason_code": reason_code,
         "sync_delta_ms": round(random.uniform(4.0, 14.0), 1)
-        if state.camera_status == "ok" and imu_ok
+        if active_cam_status == "ok" and imu_ok
         else None,
         "data_source": "simulation_placeholder",
         "is_mock": True,
@@ -219,7 +292,7 @@ def build_telemetry_packet() -> dict[str, Any]:
         "timestamp_ms": now_ms,
         "severity": severity,
         "safety_state": safety_state,
-        "terrain_class": state.terrain_class if state.camera_status == "ok" else "unknown",
+        "terrain_class": active_terrain_class if active_cam_status == "ok" else "unknown",
         "distance_m": method_b if method_b is not None else baseline_a,
         "audio_cue": audio_cue,
         "message": message,
@@ -233,22 +306,27 @@ def build_telemetry_packet() -> dict[str, Any]:
         "fusion": fusion_payload,
         "alert": alert_payload,
         "active_faults": state.faults,
+        "ai_live_active": ai_live_active,
+        "ai_device_label": ai_device_label,
     }
 
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
+    live_running = bool(ai_service is not None and ai_service.running)
     return {
         "status": "ok",
         "project": "NervousWalk V1",
-        "mode": "simulation_placeholder",
+        "mode": "live_ai_sim_imu" if live_running else "simulation_placeholder",
         "ai_backend": os.getenv("NERVOUSWALK_AI_BACKEND", "yolo_onnx_edge"),
-        "is_mock": True,
+        "is_mock": not live_running,
+        "ai_runtime_available": ai_service is not None,
     }
 
 
 @app.get("/api/status")
 def system_status() -> dict[str, Any]:
+    live_running = bool(ai_service is not None and ai_service.running)
     return {
         "running": state.running,
         "camera_status": state.camera_status,
@@ -258,9 +336,147 @@ def system_status() -> dict[str, Any]:
         "tilt_pitch_rad": round(state.tilt_pitch_rad, 5),
         "target_distance_m": state.target_distance_m,
         "active_faults": state.faults,
-        "is_mock": True,
-        "data_source": "simulation_placeholder",
+        "is_mock": not live_running,
+        "data_source": "replay" if live_running else "simulation_placeholder",
+        "ai_live_active": live_running,
     }
+
+
+@app.get("/api/ai/status")
+def ai_status() -> dict[str, Any]:
+    if ai_service is None:
+        return {
+            "runtime_available": False,
+            "running": False,
+            "mode": "auto",
+            "active_backend": None,
+            "model_name": None,
+            "device_label": None,
+            "source": "replay_samples",
+            "conf": 0.30,
+            "models_available": {
+                "yolo_pt": False,
+                "yolo_onnx": False,
+                "yolo_onnx_edge": False,
+                "yolo_onnx_edge_int8": False,
+                "yolo_onnx_edge_fp32": False,
+            },
+            "replay_sample_count": 0,
+            "error": _AI_IMPORT_ERROR,
+        }
+    return ai_service.status()
+
+
+@app.post("/api/ai/start")
+def ai_start(req: AIStartRequest) -> dict[str, Any]:
+    if ai_service is None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"AI runtime unavailable: {_AI_IMPORT_ERROR}. Install ai/requirements.txt.",
+        )
+    try:
+        return ai_service.start(mode=req.mode, source=req.source, conf=req.conf)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/ai/stop")
+def ai_stop() -> dict[str, Any]:
+    if ai_service is None:
+        return ai_status()
+    return ai_service.stop()
+
+
+@app.post("/api/ai/infer-image")
+def ai_infer_image(req: AIInferImageRequest) -> dict[str, Any]:
+    if ai_service is None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"AI runtime unavailable: {_AI_IMPORT_ERROR}. Install ai/requirements.txt.",
+        )
+    raw_b64 = req.image_b64.strip()
+    if "," in raw_b64 and raw_b64.lower().startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    try:
+        img_bytes = base64.b64decode(raw_b64, validate=False)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid base64 image payload: {exc}") from exc
+
+    try:
+        ai_packet, annotated_jpeg, _ = ai_service.infer_image_bytes(
+            img_bytes=img_bytes,
+            filename=req.filename,
+            mode=req.mode,
+            conf=req.conf,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cam_status = ai_packet.get("camera_status", "ok")
+    if cam_status == "ok" and select_primary_terrain_class is not None:
+        primary_cls, primary_det = select_primary_terrain_class(ai_packet.get("detections", []))
+        est_dist = (
+            _derive_distance_m(primary_det, state.target_distance_m)
+            if primary_det is not None
+            else None
+        )
+    else:
+        primary_cls = "normal"
+        est_dist = None
+
+    _, safety_state, _, _, _, message = evaluate_safety_state(
+        camera_status=cam_status,  # type: ignore[arg-type]
+        imu_status=state.imu_status,
+        calibrated=state.calibrated,
+        terrain_class=primary_cls,  # type: ignore[arg-type]
+        distance_m=est_dist,
+    )
+    annotated_b64 = base64.b64encode(annotated_jpeg).decode("ascii")
+    return {
+        "ai": ai_packet,
+        "primary_terrain_class": primary_cls if cam_status == "ok" else "unknown",
+        "estimated_distance_m": est_dist,
+        "safety_state": safety_state,
+        "message": message,
+        "annotated_image_b64": annotated_b64,
+    }
+
+
+@app.get("/api/ai/frame.jpg")
+def ai_frame_jpg() -> Response:
+    if ai_service is None:
+        raise HTTPException(status_code=503, detail="AI runtime unavailable.")
+    jpeg = ai_service.get_latest_jpeg()
+    if not jpeg:
+        raise HTTPException(status_code=404, detail="No AI frame available yet. Start /api/ai/start first.")
+    return Response(content=jpeg, media_type="image/jpeg")
+
+
+@app.get("/api/ai/video_feed")
+async def ai_video_feed() -> StreamingResponse:
+    if ai_service is None:
+        raise HTTPException(status_code=503, detail="AI runtime unavailable.")
+
+    async def _gen():
+        last_bytes: bytes | None = None
+        while True:
+            jpeg = ai_service.get_latest_jpeg()
+            if jpeg is not None and jpeg is not last_bytes:
+                last_bytes = jpeg
+                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+            await asyncio.sleep(0.05)
+
+    return StreamingResponse(_gen(), media_type="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.get("/api/ai/metrics")
+def ai_metrics() -> dict[str, Any]:
+    if not AI_METRICS_PATH.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="ai/reports/eval_v2_summary.json not found.",
+        )
+    return json.loads(AI_METRICS_PATH.read_text(encoding="utf-8"))
 
 
 @app.get("/api/schemas")

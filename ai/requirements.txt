@@ -1,0 +1,9 @@
+# Minimal runtime dependencies for NervousWalk V1 AI/CV inference (ONNX CPU default)
+numpy>=1.26.0
+opencv-python-headless>=4.10.0
+onnxruntime>=1.19.0
+
+# Optional: PyTorch / CUDA acceleration for `nervouswalk_yolo11n_best.pt`
+# Install PyTorch CUDA first if using an NVIDIA GPU (e.g., RTX 4060):
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+#   pip install ultralytics>=8.3.0

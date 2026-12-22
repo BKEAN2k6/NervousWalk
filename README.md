@@ -2,7 +2,10 @@
 
 **Gậy hỗ trợ di chuyển thông minh ứng dụng AI và cảm biến quán tính**
 
-> **LƯU Ý TRẠNG THÁI DỮ LIỆU**: Phiên bản MVP hiện tại chạy ở chế độ **`MOCK / PLACEHOLDER`** (mô phỏng/replay) phục vụ kiểm thử kiến trúc AIoT, luồng WebSocket và giao diện 5 màn hình khi chưa gắn ESP32 + MPU6050 và camera thật. **Không sử dụng số liệu mô phỏng làm kết quả thực nghiệm.**
+> **LƯU Ý TRẠNG THÁI DỮ LIỆU**:
+> - **AI/CV (`ai/`):** Đã tích hợp **mô hình YOLO11n V2 thật** (`models/nervouswalk_yolo11n_best.pt`, `nervouswalk_yolo11n_best.onnx` 640 FP32, và **`nervouswalk_yolo11n_edge416_int8.onnx` 2.95 MiB**) cùng 12 ảnh replay mẫu ẩn danh. Khi bật Live AI, giao diện hiển thị trung thực **`LIVE AI (YOLO11n V2) · IMU SIMULATED`**.
+> - **IoT / IMU & Fusion 5×3:** Vẫn chạy chế độ **`MOCK / PLACEHOLDER`** (mô phỏng/replay) cho đến khi gắn phần cứng ESP32 + MPU6050 thật. **Không sử dụng số liệu mô phỏng làm kết quả thực nghiệm.**
+> - **Đánh giá AI offline (`ai/reports/eval_v2_summary.json`):** Gắn nhãn rõ **`REAL AI BENCHMARK · NOT 5×3 IMU LAB DATA`**.
 
 ## Mục tiêu khoa học (V1)
 So sánh sai số ước lượng khoảng cách (**MAE / RMSE**) giữa:
@@ -58,13 +61,28 @@ npm install
 npm run dev
 ```
 
-### Cách 2: Chạy nhanh bằng script
+### Cách 2: Chạy nhanh trên Windows (`start_demo.ps1`) hoặc Linux/macOS (`start_demo.sh`)
+```powershell
+# Windows PowerShell (ưu tiên $env:NERVOUSWALK_PYTHON -> .venv -> backend\.venv -> system python)
+powershell -ExecutionPolicy Bypass -File .\start_demo.ps1
+
+# (Tùy chọn) Chỉ định sẵn venv có CUDA/PyTorch:
+# $env:NERVOUSWALK_PYTHON = "C:\path\to\.venv\Scripts\python.exe"
+# powershell -ExecutionPolicy Bypass -File .\start_demo.ps1
+```
 ```bash
+# Linux / macOS
 chmod +x start_demo.sh
 ./start_demo.sh
 ```
 
-> Nếu chưa chạy Backend, Dashboard Frontend vẫn mở được ở `http://localhost:5173` và tự chuyển sang chế độ **Local Simulation (`MOCK / PLACEHOLDER`)** để kiểm thử giao diện và giả lập sự cố.
+> Trong tab **Live Experiment → RGB Camera Viewport**, chọn **Mode** (`Simulation` | `Real AI: Replay Samples` | `Real AI: Webcam / Phone URL`), **Backend** (`auto` / `yolo_pt` / `yolo_onnx` / `yolo_onnx_edge`), hoặc bấm **`Test ảnh thật`** để kiểm thử 1 chạm bất kỳ ảnh đường phố nào bằng YOLO11n V2.
+> Trong tab **Experiment Results**, ma trận 5×3 Camera+IMU vẫn chờ dữ liệu CSV đo thật, còn thẻ **AI Model Offline Evaluation** tự tải kết quả test V1/V2/Edge 416 từ `GET /api/ai/metrics` (nếu backend đang chạy).
+> Nếu chưa chạy Backend, Dashboard Frontend vẫn mở được ở `http://localhost:5173` và tự chuyển sang chế độ **Local Simulation (`MOCK / PLACEHOLDER`)**.
+
+### Quyền riêng tư & An toàn dữ liệu
+- **12 ảnh replay mẫu** trong `ai/samples/replay_images/` chỉ chứa mặt đường/ổ gà/bậc thềm — **không chứa khuôn mặt người, biển số rõ nét hay dữ liệu cá nhân**.
+- Ánh xạ chuẩn V1 4 lớp địa hình: `{0: "pothole", 1: "step", 2: "uneven_surface", 3: "uneven_surface"}` (không phát `"safe path"` / `"đường an toàn"`).
 
 ### Chạy Unit Tests
 ```bash

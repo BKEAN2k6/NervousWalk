@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Camera,
   CameraOff,
   CheckCircle2,
   Play,
@@ -9,10 +10,12 @@ import {
   ShieldAlert,
   Sliders,
   Square,
+  Upload,
   Volume2,
   VolumeX,
   Wifi,
   WifiOff,
+  X,
   XCircle,
 } from 'lucide-react';
 import { ArchitectureView } from './components/ArchitectureView';
@@ -24,6 +27,9 @@ import { StripMenu } from './components/StripMenu';
 import { API_BASE, WS_URL } from './lib/config';
 import { buildLocalMockPacket, playAudioCue, radToDeg } from './lib/simulator';
 import type {
+  AIBackendMode,
+  AIInferImageResponse,
+  AIStatusResponse,
   AlertEventPacket,
   SafetyState,
   SimConfig,
@@ -76,6 +82,18 @@ export default function App() {
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [replayActive, setReplayActive] = useState(false);
   const [alertFilter, setAlertFilter] = useState<'all' | 'critical' | 'warning' | 'uncertain' | 'info'>('all');
+
+  // Live AI & 1-click photo test state
+  const [aiStatus, setAiStatus] = useState<AIStatusResponse | null>(null);
+  const [aiInputMode, setAiInputMode] = useState<'sim' | 'replay_samples' | 'custom'>('sim');
+  const [aiBackend, setAiBackend] = useState<AIBackendMode>('auto');
+  const [aiCustomSource, setAiCustomSource] = useState<string>('0');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [videoFeedFailed, setVideoFeedFailed] = useState(false);
+  const [photoResult, setPhotoResult] = useState<AIInferImageResponse | null>(null);
+  const [photoName, setPhotoName] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   const frameRef = useRef(0);
   const eventRef = useRef(0);
@@ -252,6 +270,121 @@ export default function App() {
     });
   };
 
+  const refreshAiStatus = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/ai/status`);
+      if (!res.ok) return;
+      const data = (await res.json()) as AIStatusResponse;
+      setAiStatus(data);
+      if (data.running) {
+        setVideoFeedFailed(false);
+      }
+    } catch {
+      setAiStatus(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!wsConnected) {
+      setAiStatus(null);
+      return;
+    }
+    void refreshAiStatus();
+    const timer = window.setInterval(() => {
+      void refreshAiStatus();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [wsConnected]);
+
+  const handleStartLiveAi = async () => {
+    if (!wsConnected) {
+      setAiError('Chưa kết nối Backend FastAPI (localhost:8000).');
+      return;
+    }
+    const source = aiInputMode === 'replay_samples' ? 'replay_samples' : aiCustomSource.trim() || '0';
+    setAiBusy(true);
+    setAiError(null);
+    setPhotoResult(null);
+    setPhotoName(null);
+    setVideoFeedFailed(false);
+    try {
+      const res = await fetch(`${API_BASE}/api/ai/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: aiBackend, source, conf: 0.25 }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        setAiError(`Không thể khởi động AI: ${errText || res.statusText}`);
+      } else {
+        const data = (await res.json()) as AIStatusResponse;
+        setAiStatus(data);
+        if (data.error) setAiError(data.error);
+      }
+    } catch {
+      setAiError('Lỗi mạng khi gọi /api/ai/start.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleStopLiveAi = async () => {
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/ai/stop`, { method: 'POST' });
+      if (res.ok) {
+        setAiStatus((await res.json()) as AIStatusResponse);
+      }
+    } catch {
+      setAiError('Lỗi mạng khi gọi /api/ai/stop.');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handlePhotoTestUpload = async (file: File | undefined) => {
+    if (!file) return;
+    if (!wsConnected) {
+      setAiError('Cần bật Backend FastAPI (localhost:8000) để chạy YOLO11n kiểm thử ảnh.');
+      return;
+    }
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Không thể đọc file ảnh.'));
+        reader.readAsDataURL(file);
+      });
+      const base64Body = dataUrl.includes(',') ? dataUrl.split(',', 2)[1] : dataUrl;
+      const res = await fetch(`${API_BASE}/api/ai/infer-image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          image_b64: base64Body,
+          mode: aiBackend,
+          conf: 0.25,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        setAiError(`Lỗi infer ảnh: ${errText || res.statusText}`);
+      } else {
+        const result = (await res.json()) as AIInferImageResponse;
+        setPhotoResult(result);
+        setPhotoName(file.name);
+      }
+    } catch {
+      setAiError('Không thể gửi ảnh tới /api/ai/infer-image.');
+    } finally {
+      setAiBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  };
+
   const safetyMeta = SAFETY_STYLES[bundle.fusion.safety_state];
   const filteredAlerts =
     alertFilter === 'all' ? alerts : alerts.filter((a) => a.severity === alertFilter);
@@ -268,18 +401,22 @@ export default function App() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
                   <Activity className="h-4 w-4" />
                 </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold tracking-tight text-white">NervousWalk</span>
-                    <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
-                      V1
-                    </span>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-bold tracking-tight text-white">NervousWalk</span>
+                  <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                    V1
+                  </span>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-950/40 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
-                DEMO / MOCK / PLACEHOLDER
-              </span>
+              {!bundle.ai.is_mock ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-950/45 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-200">
+                  LIVE AI (YOLO11n V2) · IMU SIMULATED
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-950/40 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
+                  DEMO / MOCK / PLACEHOLDER
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -424,16 +561,158 @@ export default function App() {
                 <div className="space-y-5 lg:col-span-2">
                   <div className="glass-panel rounded-2xl border border-slate-800/90 p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-sm font-semibold text-white">
-                        RGB Camera Viewport (Simulated Placeholder)
+                      <div className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                        <Camera className="h-4 w-4 text-cyan-400" />
+                        <span>
+                          {photoResult
+                            ? `RGB Camera Viewport — Kết quả test ảnh (${photoName || 'image'})`
+                            : aiStatus?.running && bundle.ai.camera_status === 'ok'
+                              ? `RGB Camera Viewport (LIVE AI · ${aiStatus.active_backend || aiStatus.mode})`
+                              : 'RGB Camera Viewport (Simulated Placeholder)'}
+                        </span>
                       </div>
-                      <span className="rounded-md border border-amber-500/30 bg-amber-950/30 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-                        MOCK / PLACEHOLDER
-                      </span>
+                      {!bundle.ai.is_mock || photoResult ? (
+                        <span className="rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-200">
+                          {photoResult ? 'REAL YOLO11n V2 PHOTO TEST' : `LIVE AI · ${aiStatus?.device_label || bundle.ai_device_label || 'local'}`}
+                        </span>
+                      ) : (
+                        <span className="rounded-md border border-amber-500/30 bg-amber-950/30 px-2 py-0.5 font-mono text-[10px] text-amber-200">
+                          MOCK / PLACEHOLDER
+                        </span>
+                      )}
                     </div>
 
+                    {/* Compact Live AI & 1-Click Photo Test Control Bar */}
+                    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-2.5 text-xs">
+                      <select
+                        value={aiInputMode}
+                        onChange={(e) => {
+                          const next = e.target.value as 'sim' | 'replay_samples' | 'custom';
+                          setAiInputMode(next);
+                          if (next === 'sim' && aiStatus?.running) {
+                            void handleStopLiveAi();
+                          }
+                        }}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
+                        aria-label="Chế độ nguồn AI"
+                      >
+                        <option value="sim">Simulation</option>
+                        <option value="replay_samples">Real AI: Replay Samples</option>
+                        <option value="custom">Real AI: Webcam / Phone URL</option>
+                      </select>
+
+                      <select
+                        value={aiBackend}
+                        onChange={(e) => setAiBackend(e.target.value as AIBackendMode)}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100"
+                        aria-label="Backend AI"
+                      >
+                        <option value="auto">auto</option>
+                        <option value="yolo_pt">yolo_pt (640 CUDA/PT)</option>
+                        <option value="yolo_onnx">yolo_onnx (640 FP32 CPU)</option>
+                        <option value="yolo_onnx_edge">yolo_onnx_edge (416 INT8)</option>
+                      </select>
+
+                      {aiInputMode === 'custom' && (
+                        <input
+                          type="text"
+                          value={aiCustomSource}
+                          onChange={(e) => setAiCustomSource(e.target.value)}
+                          placeholder="0 hoặc http://192.168.x.x:8080/video"
+                          className="min-w-[190px] flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500"
+                        />
+                      )}
+
+                      {aiInputMode !== 'sim' && (
+                        <button
+                          onClick={() => void (aiStatus?.running ? handleStopLiveAi() : handleStartLiveAi())}
+                          disabled={aiBusy || !wsConnected}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition disabled:opacity-50 ${
+                            aiStatus?.running
+                              ? 'border-rose-500/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                              : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                          }`}
+                        >
+                          {aiStatus?.running ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                          {aiStatus?.running ? 'Stop Live AI' : 'Start Live AI'}
+                        </button>
+                      )}
+
+                      <label
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 font-semibold text-cyan-100 transition hover:bg-cyan-500/25 ${
+                          aiBusy ? 'pointer-events-none opacity-50' : ''
+                        }`}
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>Test ảnh thật</span>
+                        <input
+                          ref={photoInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => void handlePhotoTestUpload(e.target.files?.[0])}
+                        />
+                      </label>
+
+                      {photoResult && (
+                        <button
+                          onClick={() => {
+                            setPhotoResult(null);
+                            setPhotoName(null);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:bg-slate-800"
+                        >
+                          <X className="h-3 w-3" />
+                          Quay lại stream
+                        </button>
+                      )}
+                    </div>
+
+                    {aiError && (
+                      <div className="mb-3 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                        {aiError}
+                      </div>
+                    )}
+
                     <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950">
-                      {bundle.ai.camera_status === 'ok' ? (
+                      {photoResult ? (
+                        <div className="relative h-full w-full">
+                          <img
+                            src={`data:image/jpeg;base64,${photoResult.annotated_image_b64}`}
+                            alt={`Kết quả suy luận ${photoName || 'ảnh thật'}`}
+                            className="h-full w-full object-contain bg-slate-950"
+                          />
+                          <div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-700/80 bg-slate-950/88 px-3 py-2 text-xs backdrop-blur">
+                            <div className="flex flex-wrap items-center gap-2 font-mono">
+                              <span className="font-semibold text-cyan-300">{photoResult.primary_terrain_class}</span>
+                              <span className="text-slate-400">
+                                conf:{' '}
+                                {photoResult.ai.detections[0]
+                                  ? `${(photoResult.ai.detections[0].confidence * 100).toFixed(1)}%`
+                                  : 'N/A (0 dets)'}
+                              </span>
+                              <span className="text-slate-400">
+                                {photoResult.ai.inference_latency_ms !== null
+                                  ? `${photoResult.ai.inference_latency_ms.toFixed(1)} ms`
+                                  : '—'}
+                              </span>
+                              <span className="text-amber-200">
+                                dist: {photoResult.estimated_distance_m !== null ? `${photoResult.estimated_distance_m.toFixed(2)} m` : '—'}
+                              </span>
+                            </div>
+                            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-100">
+                              {photoResult.safety_state}
+                            </span>
+                          </div>
+                        </div>
+                      ) : aiStatus?.running && bundle.ai.camera_status === 'ok' && !videoFeedFailed ? (
+                        <img
+                          src={`${API_BASE}/api/ai/video_feed`}
+                          alt="NervousWalk Live AI Feed"
+                          className="h-full w-full object-contain bg-slate-950"
+                          onError={() => setVideoFeedFailed(true)}
+                        />
+                      ) : bundle.ai.camera_status === 'ok' ? (
                         <svg viewBox="0 0 640 360" className="h-full w-full">
                           <defs>
                             <linearGradient id="groundGrad" x1="0" y1="0" x2="0" y2="1">
@@ -446,8 +725,10 @@ export default function App() {
                           <line x1="220" y1="110" x2="40" y2="360" stroke="#1e293b" />
                           <line x1="320" y1="110" x2="320" y2="360" stroke="#1e293b" />
                           <line x1="420" y1="110" x2="600" y2="360" stroke="#1e293b" />
-                          <text x="16" y="28" fill="#fbbf24" fontSize="12" fontFamily="monospace">
-                            DEMO / MOCK / PLACEHOLDER · NOT REAL CAMERA FEED
+                          <text x="16" y="28" fill={!bundle.ai.is_mock ? '#6ee7b7' : '#fbbf24'} fontSize="12" fontFamily="monospace">
+                            {!bundle.ai.is_mock
+                              ? 'LIVE AI (YOLO11n V2) · IMU SIMULATED'
+                              : 'DEMO / MOCK / PLACEHOLDER · NOT REAL CAMERA FEED'}
                           </text>
                           {det && (
                             <g>
@@ -468,7 +749,10 @@ export default function App() {
                                 fontSize="13"
                                 fontFamily="monospace"
                               >
-                                {det.terrain_class} · conf: N/A (placeholder)
+                                {det.terrain_class} · conf:{' '}
+                                {!bundle.ai.is_mock
+                                  ? `${(det.confidence * 100).toFixed(1)}%`
+                                  : 'N/A (placeholder)'}
                               </text>
                             </g>
                           )}
@@ -485,6 +769,12 @@ export default function App() {
                         </div>
                       )}
                     </div>
+                    {photoResult && (
+                      <div className="mt-2.5 text-xs text-slate-300">
+                        <span className="font-semibold text-cyan-300">Cảnh báo: </span>
+                        {photoResult.message}
+                      </div>
+                    )}
                   </div>
 
                   {/* Interactive Minimalist 3D Cane + IMU + Ray Simulation */}
