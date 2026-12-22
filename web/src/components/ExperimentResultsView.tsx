@@ -1,7 +1,7 @@
-import { useState, type ChangeEvent } from 'react';
-import { Download, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { BarChart3, Download, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react';
 import { calcMaeRmse, parseExperimentCsv } from '../lib/simulator';
-import type { ExperimentRow } from '../types';
+import type { AIMetricsSummary, ExperimentRow } from '../types';
 
 const TILTS = [-20, -10, 0, 10, 20];
 const DISTANCES = [0.5, 1.0, 1.5];
@@ -23,6 +23,35 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncSource, setSyncSource] = useState<'local' | 'backend'>('local');
+  const [aiMetrics, setAiMetrics] = useState<AIMetricsSummary | null>(null);
+  const [aiMetricsError, setAiMetricsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadAiMetrics = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/ai/metrics`);
+        if (!res.ok) {
+          if (!cancelled) setAiMetricsError('Không thể tải /api/ai/metrics từ backend.');
+          return;
+        }
+        const data = (await res.json()) as AIMetricsSummary;
+        if (!cancelled) {
+          setAiMetrics(data);
+          setAiMetricsError(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setAiMetrics(null);
+          setAiMetricsError('Backend FastAPI đang offline — hãy chạy .\\start_demo.ps1 để xem bảng đánh giá YOLO11n V2 thật.');
+        }
+      }
+    };
+    void loadAiMetrics();
+    return () => {
+      cancelled = true;
+    };
+  }, [wsConnected]);
 
   const handleUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -230,6 +259,88 @@ export function ExperimentResultsView({ wsConnected = false }: ExperimentResults
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Offline AI Holdout Benchmark Card (strictly separated from 5x3 IMU Lab Matrix) */}
+      <div className="glass-panel space-y-4 rounded-2xl border border-emerald-500/30 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="inline-flex items-center gap-2 text-base font-semibold text-white">
+              <BarChart3 className="h-4 w-4 text-emerald-400" />
+              AI Model Offline Evaluation (Real Holdout Test — <code>real_terrain_v2</code>, 600 imgs)
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Đánh giá mô hình RGB object detection độc lập trên tập holdout test công khai (540 ảnh có hazard + 60 ảnh nền sạch đo FAR thật).
+              Không phải dữ liệu đo khoảng cách 5×3 Camera+IMU trong phòng lab.
+            </p>
+          </div>
+          <span className="rounded-full border border-emerald-500/40 bg-emerald-950/45 px-2.5 py-1 font-mono text-[10px] font-semibold text-emerald-200">
+            REAL AI BENCHMARK · NOT 5×3 IMU LAB DATA
+          </span>
+        </div>
+
+        {aiMetrics && aiMetrics.models && aiMetrics.models.length > 0 ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="px-2.5 py-2">Model</th>
+                    <th className="px-2.5 py-2 text-right">Size (MiB)</th>
+                    <th className="px-2.5 py-2 text-right">mAP@50</th>
+                    <th className="px-2.5 py-2 text-right">pothole</th>
+                    <th className="px-2.5 py-2 text-right">step_curb</th>
+                    <th className="px-2.5 py-2 text-right">rough</th>
+                    <th className="px-2.5 py-2 text-right">obstacle</th>
+                    <th className="px-2.5 py-2 text-right">F1 macro</th>
+                    <th className="px-2.5 py-2 text-right">FAR (60 clean)</th>
+                    <th className="px-2.5 py-2 text-right">P50 / P95 (ms)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {aiMetrics.models.map((m) => (
+                    <tr key={m.label} className="border-b border-slate-800/60 font-mono hover:bg-slate-900/40">
+                      <td className="px-2.5 py-2.5 font-sans font-semibold text-slate-100">{m.label}</td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-300">{m.model_size_mib.toFixed(2)}</td>
+                      <td className="px-2.5 py-2.5 text-right font-bold text-emerald-300">{m.map50.toFixed(4)}</td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-200">
+                        {m.per_class?.pothole ? m.per_class.pothole.ap50.toFixed(4) : '—'}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-200">
+                        {m.per_class?.step_curb ? m.per_class.step_curb.ap50.toFixed(4) : '—'}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-200">
+                        {m.per_class?.rough_surface ? m.per_class.rough_surface.ap50.toFixed(4) : '—'}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-200">
+                        {m.per_class?.obstacle ? m.per_class.obstacle.ap50.toFixed(4) : '—'}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-cyan-200">{m.f1_macro.toFixed(4)}</td>
+                      <td className="px-2.5 py-2.5 text-right text-amber-200">
+                        {m.real_far_clean_negatives.clean_image_fa_rate_pct.toFixed(1)}% ({m.real_far_clean_negatives.fp_per_clean_image.toFixed(2)}/img)
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right text-slate-300">
+                        {m.latency_ms.p50.toFixed(1)} / {m.latency_ms.p95.toFixed(1)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span>
+                Nguồn: <code className="text-slate-300">GET /api/ai/metrics</code> ({aiMetrics.data_source}) · IoU={aiMetrics.eval_settings.iou_threshold}, conf_op={aiMetrics.eval_settings.operating_conf_threshold}
+              </span>
+              <span>
+                FAR đo pre-tracker trên {aiMetrics.eval_settings.num_background_only_images} ảnh nền sạch · Độ trễ đo trên laptop POC
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3 text-xs text-slate-400">
+            {aiMetricsError || 'Đang tải kết quả đánh giá AI offline từ /api/ai/metrics...'}
+          </div>
+        )}
       </div>
     </div>
   );

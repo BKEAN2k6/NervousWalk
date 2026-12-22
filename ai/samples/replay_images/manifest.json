@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0",
+  "count": 12,
+  "total_bytes": 773171,
+  "privacy_policy": "Every image was visually inspected on contact sheets to confirm zero people, zero faces, zero readable license plates, and ground/stairs-only framing.",
+  "samples": [
+    {
+      "filename": "pothole_01.jpg",
+      "original_test_filename": "ivc_test_0000_img-1.jpg",
+      "v1_class_hint": "pothole",
+      "source_dataset": "jaygala24/pothole-detection (IVCNZ)",
+      "size_bytes": 104109,
+      "privacy_verified": true,
+      "privacy_note": "Close-up asphalt pothole, ground-only framing"
+    },
+    {
+      "filename": "pothole_02.jpg",
+      "original_test_filename": "ivc_test_0003_img-1015.jpg",
+      "v1_class_hint": "pothole",
+      "source_dataset": "jaygala24/pothole-detection (IVCNZ)",
+      "size_bytes": 33982,
+      "privacy_verified": true,
+      "privacy_note": "Empty rural road pothole, no vehicles or people"
+    },
+    {
+      "filename": "pothole_03.jpg",
+      "original_test_filename": "ivc_test_0007_img-103.jpg",
+      "v1_class_hint": "pothole",
+      "source_dataset": "jaygala24/pothole-detection (IVCNZ)",
+      "size_bytes": 118956,
+      "privacy_verified": true,
+      "privacy_note": "Close-up gravel-filled pothole on asphalt"
+    },
+    {
+      "filename": "pothole_04.jpg",
+      "original_test_filename": "ivc_test_0008_img-1031.jpg",
+      "v1_class_hint": "pothole",
+      "source_dataset": "jaygala24/pothole-detection (IVCNZ)",
+      "size_bytes": 32493,
+      "privacy_verified": true,
+      "privacy_note": "Multiple water-filled potholes, ground-only"
+    },
+    {
+      "filename": "uneven_01.jpg",
+      "original_test_filename": "rdd_test_0001_China_MotorBike_001931.jpg",
+      "v1_class_hint": "uneven_surface",
+      "source_dataset": "ashmeera/rdd2022-yolo (China_MotorBike)",
+      "size_bytes": 66497,
+      "privacy_verified": true,
+      "privacy_note": "Downward longitudinal asphalt crack"
+    },
+    {
+      "filename": "uneven_02.jpg",
+      "original_test_filename": "rdd_test_0005_China_MotorBike_001247.jpg",
+      "v1_class_hint": "uneven_surface",
+      "source_dataset": "ashmeera/rdd2022-yolo (China_MotorBike)",
+      "size_bytes": 67384,
+      "privacy_verified": true,
+      "privacy_note": "Downward pavement crack on crosswalk"
+    },
+    {
+      "filename": "uneven_03.jpg",
+      "original_test_filename": "rdd_test_0006_China_MotorBike_001755.jpg",
+      "v1_class_hint": "uneven_surface",
+      "source_dataset": "ashmeera/rdd2022-yolo (China_MotorBike)",
+      "size_bytes": 87047,
+      "privacy_verified": true,
+      "privacy_note": "Downward transverse asphalt crack"
+    },
+    {
+      "filename": "uneven_04.jpg",
+      "original_test_filename": "rdd_test_0009_China_MotorBike_001327.jpg",
+      "v1_class_hint": "uneven_surface",
+      "source_dataset": "ashmeera/rdd2022-yolo (China_MotorBike)",
+      "size_bytes": 65562,
+      "privacy_verified": true,
+      "privacy_note": "Downward curved road crack"
+    },
+    {
+      "filename": "step_01.jpg",
+      "original_test_filename": "abt_test_0000_IMG_20660.jpg",
+      "v1_class_hint": "step",
+      "source_dataset": "Abtinz/Obstacle-Detection-Dataset-YOLO",
+      "size_bytes": 40764,
+      "privacy_verified": true,
+      "privacy_note": "Outdoor concrete stairs, full frame, no people"
+    },
+    {
+      "filename": "step_02.jpg",
+      "original_test_filename": "abt_test_0004_IMG_20712.jpg",
+      "v1_class_hint": "step",
+      "source_dataset": "Abtinz/Obstacle-Detection-Dataset-YOLO",
+      "size_bytes": 49204,
+      "privacy_verified": true,
+      "privacy_note": "Stone steps with brick landing, no people"
+    },
+    {
+      "filename": "step_03.jpg",
+      "original_test_filename": "abt_test_0006_IMG_20682.jpg",
+      "v1_class_hint": "step",
+      "source_dataset": "Abtinz/Obstacle-Detection-Dataset-YOLO",
+      "size_bytes": 55351,
+      "privacy_verified": true,
+      "privacy_note": "Close-up concrete steps, no people"
+    },
+    {
+      "filename": "step_04.jpg",
+      "original_test_filename": "abt_test_0009_IMG_20686.jpg",
+      "v1_class_hint": "step",
+      "source_dataset": "Abtinz/Obstacle-Detection-Dataset-YOLO",
+      "size_bytes": 51822,
+      "privacy_verified": true,
+      "privacy_note": "Angled stone stairs, no people"
+    }
+  ]
+}
