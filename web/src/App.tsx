@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ArchitectureView } from './components/ArchitectureView';
+import { CaneGeometry3D } from './components/CaneGeometry3D';
 import { ExperimentResultsView } from './components/ExperimentResultsView';
 import { PipelineStepper } from './components/PipelineStepper';
 import { Sidebar } from './components/Sidebar';
@@ -260,16 +261,6 @@ export default function App() {
     alertFilter === 'all' ? alerts : alerts.filter((a) => a.severity === alertFilter);
   const det = bundle.ai.detections[0];
 
-  // Coordinates for 2D ground-plane geometry diagram (strictly 2D physics, NOT 3D Digital Twin)
-  const mapDistToX = (m: number | null) => {
-    if (m === null) return null;
-    const clamped = Math.max(0.2, Math.min(2.4, m));
-    return 70 + (clamped / 2.4) * 230;
-  };
-  const gtX = mapDistToX(cfg.targetDistanceM) ?? 165;
-  const baseAX = mapDistToX(bundle.fusion.baseline_a_distance_m);
-  const methodBX = mapDistToX(bundle.fusion.method_b_distance_m);
-
   return (
     <div className="bg-blueprint-grid min-h-screen text-slate-100">
       <Sidebar
@@ -502,60 +493,19 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* 2D Ground-Plane Geometry Visualization */}
-                  <div className="glass-panel rounded-2xl border border-slate-800/90 p-4">
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-sm font-semibold text-white">
-                        Minh họa hình học 2D mặt phẳng đất (Baseline A vs Method B)
-                      </div>
-                      <span className="font-mono text-[11px] text-slate-400">
-                        h = 1.0 m · tilt = {cfg.tiltDeg > 0 ? `+${cfg.tiltDeg}°` : `${cfg.tiltDeg}°`}
-                      </span>
-                    </div>
-                    <svg viewBox="0 0 340 135" className="h-36 w-full rounded-xl border border-slate-800 bg-slate-950/90">
-                      {/* Ground plane */}
-                      <line x1="25" y1="108" x2="320" y2="108" stroke="#334155" strokeWidth="2" />
-                      {/* Cane pole */}
-                      <line x1="70" y1="108" x2="70" y2="28" stroke="#94a3b8" strokeWidth="3" strokeLinecap="round" />
-                      <circle cx="70" cy="28" r="5" fill="#38bdf8" />
-                      <text x="20" y="24" fill="#94a3b8" fontSize="9" fontFamily="monospace">
-                        Camera (1.0m)
-                      </text>
-                      {/* Ground truth marker */}
-                      <circle cx={gtX} cy="108" r="4.5" fill="#34d399" />
-                      <text x={gtX - 18} y="124" fill="#34d399" fontSize="9" fontFamily="monospace">
-                        GT {cfg.targetDistanceM.toFixed(1)}m
-                      </text>
-                      {/* Baseline A ray */}
-                      {baseAX !== null && (
-                        <>
-                          <line
-                            x1="70"
-                            y1="28"
-                            x2={baseAX}
-                            y2="108"
-                            stroke="#fb7185"
-                            strokeWidth="1.5"
-                            strokeDasharray="4 4"
-                          />
-                          <circle cx={baseAX} cy="108" r="3.5" fill="#fb7185" />
-                          <text x={Math.min(265, Math.max(82, baseAX - 16))} y="96" fill="#fda4af" fontSize="9" fontFamily="monospace">
-                            A: {bundle.fusion.baseline_a_distance_m?.toFixed(2)}m
-                          </text>
-                        </>
-                      )}
-                      {/* Method B ray */}
-                      {methodBX !== null && (
-                        <>
-                          <line x1="70" y1="28" x2={methodBX} y2="108" stroke="#38bdf8" strokeWidth="2" />
-                          <circle cx={methodBX} cy="108" r="3.5" fill="#38bdf8" />
-                          <text x={Math.min(265, Math.max(82, methodBX - 16))} y="82" fill="#7dd3fc" fontSize="9" fontFamily="monospace">
-                            B: {bundle.fusion.method_b_distance_m?.toFixed(2)}m
-                          </text>
-                        </>
-                      )}
-                    </svg>
-                  </div>
+                  {/* Interactive Minimalist 3D Cane + IMU + Ray Simulation */}
+                  <CaneGeometry3D
+                    tiltDeg={cfg.tiltDeg}
+                    targetDistanceM={cfg.targetDistanceM}
+                    baselineAM={bundle.fusion.baseline_a_distance_m}
+                    methodBM={bundle.fusion.method_b_distance_m}
+                    terrainClass={cfg.terrainClass}
+                    cameraStatus={bundle.ai.camera_status}
+                    imuStatus={bundle.iot.imu_status}
+                    calibrated={bundle.iot.calibrated}
+                    onChangeTiltDeg={(deg) => sendConfig({ tiltDeg: deg })}
+                    onChangeDistanceM={(dist) => sendConfig({ targetDistanceM: dist })}
+                  />
                 </div>
 
                 {/* Right Col: Controls + Fault Injection */}
