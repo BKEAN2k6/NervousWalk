@@ -1,0 +1,420 @@
+{
+  "schema_version": "1.0",
+  "provenance_tag": "REAL_OFFLINE_EVAL · NOT 5x3 IMU LAB DATA",
+  "data_source": "REAL_TEST_SET_V2",
+  "synthetic_demo": false,
+  "note": "Offline RGB object detection benchmark on public holdout test set (600 images). NOT 5x3 Camera+IMU ground-truth distance lab data.",
+  "v1_class_mapping": {
+    "description": "Maps 4-class YOLO11n V2 hazard outputs into NervousWalk V1 schema enum.",
+    "v1_enum": [
+      "normal",
+      "uneven_surface",
+      "pothole",
+      "step"
+    ],
+    "model_to_v1": {
+      "0": {
+        "model_class": "pothole",
+        "v1_class": "pothole"
+      },
+      "1": {
+        "model_class": "step_curb",
+        "v1_class": "step"
+      },
+      "2": {
+        "model_class": "rough_surface",
+        "v1_class": "uneven_surface"
+      },
+      "3": {
+        "model_class": "obstacle",
+        "v1_class": "uneven_surface"
+      }
+    }
+  },
+  "dataset": {
+    "name": "real_terrain_v2",
+    "total_images": 3578,
+    "total_positive_images": 3338,
+    "total_background_only_images": 240,
+    "total_boxes": 8278,
+    "splits": {
+      "train": {
+        "total": 2355,
+        "positive": 2235,
+        "background_only": 120,
+        "boxes": 5515
+      },
+      "val": {
+        "total": 623,
+        "positive": 563,
+        "background_only": 60,
+        "boxes": 1412
+      },
+      "test": {
+        "total": 600,
+        "positive": 540,
+        "background_only": 60,
+        "boxes": 1351
+      }
+    },
+    "sources": [
+      "Ryukijano/Pothole-detection-Yolov8",
+      "ashmeera/rdd2022-yolo (China_MotorBike & India D40)",
+      "Abtinz/Obstacle-Detection-Dataset-YOLO",
+      "jaygala24/pothole-detection (IVCNZ)"
+    ]
+  },
+  "eval_settings": {
+    "iou_threshold": 0.5,
+    "operating_conf_threshold": 0.25,
+    "num_test_images": 600,
+    "num_hazard_images": 540,
+    "num_background_only_images": 60,
+    "total_gt_boxes": 1351,
+    "far_note": "Pre-tracker per-image false positives on 60 clean background-only test images."
+  },
+  "models": [
+    {
+      "label": "V1 (PT 640)",
+      "model_file": "nervouswalk_yolo11n_v1_backup.pt",
+      "model_size_mib": 5.249,
+      "device": "cuda:0 (NVIDIA GeForce RTX 4060 Laptop GPU)",
+      "imgsz": 640,
+      "map50": 0.4361,
+      "precision_macro": 0.5062,
+      "recall_macro": 0.4806,
+      "f1_macro": 0.443,
+      "overall_fnr": 0.7098,
+      "per_class": {
+        "pothole": {
+          "ap50": 0.2008,
+          "precision": 0.5665,
+          "recall": 0.151,
+          "f1": 0.2385,
+          "fnr": 0.849,
+          "gt_count": 874
+        },
+        "step_curb": {
+          "ap50": 0.7761,
+          "precision": 0.6522,
+          "recall": 0.7542,
+          "f1": 0.6995,
+          "fnr": 0.2458,
+          "gt_count": 179
+        },
+        "rough_surface": {
+          "ap50": 0.3561,
+          "precision": 0.5,
+          "recall": 0.3559,
+          "f1": 0.4158,
+          "fnr": 0.6441,
+          "gt_count": 236
+        },
+        "obstacle": {
+          "ap50": 0.4113,
+          "precision": 0.306,
+          "recall": 0.6613,
+          "f1": 0.4184,
+          "fnr": 0.3387,
+          "gt_count": 62
+        }
+      },
+      "real_far_clean_negatives": {
+        "num_clean_images": 60,
+        "clean_images_with_fp": 41,
+        "total_fp_boxes_on_clean": 52,
+        "fp_per_clean_image": 0.867,
+        "clean_image_fa_rate_pct": 68.33,
+        "far_per_min_15fps": 615.0,
+        "far_per_min_30fps": 1230.0
+      },
+      "latency_ms": {
+        "mean": 19.54,
+        "p50": 14.3,
+        "p95": 28.87,
+        "p99": 90.15,
+        "fps_p50": 69.9
+      }
+    },
+    {
+      "label": "V2 (PT 640)",
+      "model_file": "nervouswalk_yolo11n_best.pt",
+      "model_size_mib": 5.251,
+      "device": "cuda:0 (NVIDIA GeForce RTX 4060 Laptop GPU)",
+      "imgsz": 640,
+      "map50": 0.6751,
+      "precision_macro": 0.6152,
+      "recall_macro": 0.6602,
+      "f1_macro": 0.6254,
+      "overall_fnr": 0.4537,
+      "per_class": {
+        "pothole": {
+          "ap50": 0.5272,
+          "precision": 0.6645,
+          "recall": 0.4645,
+          "f1": 0.5468,
+          "fnr": 0.5355,
+          "gt_count": 874
+        },
+        "step_curb": {
+          "ap50": 0.868,
+          "precision": 0.6812,
+          "recall": 0.8715,
+          "f1": 0.7647,
+          "fnr": 0.1285,
+          "gt_count": 179
+        },
+        "rough_surface": {
+          "ap50": 0.5629,
+          "precision": 0.5811,
+          "recall": 0.5466,
+          "f1": 0.5633,
+          "fnr": 0.4534,
+          "gt_count": 236
+        },
+        "obstacle": {
+          "ap50": 0.7425,
+          "precision": 0.5341,
+          "recall": 0.7581,
+          "f1": 0.6267,
+          "fnr": 0.2419,
+          "gt_count": 62
+        }
+      },
+      "real_far_clean_negatives": {
+        "num_clean_images": 60,
+        "clean_images_with_fp": 17,
+        "total_fp_boxes_on_clean": 23,
+        "fp_per_clean_image": 0.383,
+        "clean_image_fa_rate_pct": 28.33,
+        "far_per_min_15fps": 255.0,
+        "far_per_min_30fps": 510.0
+      },
+      "latency_ms": {
+        "mean": 14.06,
+        "p50": 12.83,
+        "p95": 18.38,
+        "p99": 24.9,
+        "fps_p50": 77.9
+      }
+    },
+    {
+      "label": "Edge 416 FP32",
+      "model_file": "nervouswalk_yolo11n_edge416_fp32.onnx",
+      "model_size_mib": 10.08,
+      "device": "ONNX Runtime CPU (416x416)",
+      "imgsz": 416,
+      "map50": 0.6494,
+      "precision_macro": 0.687,
+      "recall_macro": 0.6279,
+      "f1_macro": 0.6452,
+      "overall_fnr": 0.493,
+      "per_class": {
+        "pothole": {
+          "ap50": 0.5124,
+          "precision": 0.7198,
+          "recall": 0.4233,
+          "f1": 0.5331,
+          "fnr": 0.5767,
+          "gt_count": 874
+        },
+        "step_curb": {
+          "ap50": 0.8845,
+          "precision": 0.7574,
+          "recall": 0.8547,
+          "f1": 0.8031,
+          "fnr": 0.1453,
+          "gt_count": 179
+        },
+        "rough_surface": {
+          "ap50": 0.4996,
+          "precision": 0.6042,
+          "recall": 0.4915,
+          "f1": 0.5421,
+          "fnr": 0.5085,
+          "gt_count": 236
+        },
+        "obstacle": {
+          "ap50": 0.7009,
+          "precision": 0.6667,
+          "recall": 0.7419,
+          "f1": 0.7023,
+          "fnr": 0.2581,
+          "gt_count": 62
+        }
+      },
+      "real_far_clean_negatives": {
+        "num_clean_images": 60,
+        "clean_images_with_fp": 17,
+        "total_fp_boxes_on_clean": 17,
+        "fp_per_clean_image": 0.283,
+        "clean_image_fa_rate_pct": 28.33,
+        "far_per_min_15fps": 255.0,
+        "far_per_min_30fps": 510.0
+      },
+      "latency_ms": {
+        "mean": 10.62,
+        "p50": 10.61,
+        "p95": 11.55,
+        "p99": 12.05,
+        "fps_p50": 94.2
+      }
+    },
+    {
+      "label": "Edge 416 INT8",
+      "model_file": "nervouswalk_yolo11n_edge416_int8.onnx",
+      "model_size_mib": 2.948,
+      "device": "ONNX Runtime CPU (416x416)",
+      "imgsz": 416,
+      "map50": 0.6367,
+      "precision_macro": 0.6728,
+      "recall_macro": 0.6021,
+      "f1_macro": 0.6225,
+      "overall_fnr": 0.5122,
+      "per_class": {
+        "pothole": {
+          "ap50": 0.5084,
+          "precision": 0.7132,
+          "recall": 0.4153,
+          "f1": 0.5249,
+          "fnr": 0.5847,
+          "gt_count": 874
+        },
+        "step_curb": {
+          "ap50": 0.8882,
+          "precision": 0.7784,
+          "recall": 0.8436,
+          "f1": 0.8097,
+          "fnr": 0.1564,
+          "gt_count": 179
+        },
+        "rough_surface": {
+          "ap50": 0.4676,
+          "precision": 0.5917,
+          "recall": 0.4237,
+          "f1": 0.4938,
+          "fnr": 0.5763,
+          "gt_count": 236
+        },
+        "obstacle": {
+          "ap50": 0.6826,
+          "precision": 0.6081,
+          "recall": 0.7258,
+          "f1": 0.6618,
+          "fnr": 0.2742,
+          "gt_count": 62
+        }
+      },
+      "real_far_clean_negatives": {
+        "num_clean_images": 60,
+        "clean_images_with_fp": 19,
+        "total_fp_boxes_on_clean": 19,
+        "fp_per_clean_image": 0.317,
+        "clean_image_fa_rate_pct": 31.67,
+        "far_per_min_15fps": 285.0,
+        "far_per_min_30fps": 570.0
+      },
+      "latency_ms": {
+        "mean": 13.22,
+        "p50": 13.2,
+        "p95": 14.72,
+        "p99": 15.88,
+        "fps_p50": 75.7
+      }
+    }
+  ],
+  "isolated_forward_pass_benchmark": [
+    {
+      "model_name": "nervouswalk_yolo11n_best.pt",
+      "backend": "pytorch",
+      "device": "cuda:0",
+      "provider": "CUDA",
+      "imgsz": 640,
+      "batch": 1,
+      "warmup_iters": 15,
+      "timed_iters": 100,
+      "model_size_mb": 5.251,
+      "mean_ms": 12.331,
+      "std_ms": 0.453,
+      "min_ms": 11.913,
+      "max_ms": 14.916,
+      "p50_ms": 12.203,
+      "p95_ms": 12.978,
+      "p99_ms": 14.662,
+      "fps": 81.09,
+      "meets_15fps_budget": true,
+      "meets_30fps_smooth": true,
+      "synthetic": false,
+      "notes": "V2 PyTorch CUDA RTX 4060 (forward pass, 640x640, 6.4 GFLOPs)"
+    },
+    {
+      "model_name": "nervouswalk_yolo11n_best.onnx",
+      "backend": "onnxruntime",
+      "device": "cpu",
+      "provider": "CPUExecutionProvider",
+      "imgsz": 640,
+      "batch": 1,
+      "warmup_iters": 15,
+      "timed_iters": 100,
+      "model_size_mb": 10.172,
+      "mean_ms": 21.429,
+      "std_ms": 0.723,
+      "min_ms": 20.241,
+      "max_ms": 23.456,
+      "p50_ms": 21.292,
+      "p95_ms": 22.936,
+      "p99_ms": 23.399,
+      "fps": 46.67,
+      "meets_15fps_budget": true,
+      "meets_30fps_smooth": true,
+      "synthetic": false,
+      "notes": "V2 ONNX FP32 slimmed CPU (640x640, 6.4 GFLOPs)"
+    },
+    {
+      "model_name": "nervouswalk_yolo11n_edge416_fp32.onnx",
+      "backend": "onnxruntime",
+      "device": "cpu",
+      "provider": "CPUExecutionProvider",
+      "imgsz": 416,
+      "batch": 1,
+      "warmup_iters": 15,
+      "timed_iters": 100,
+      "model_size_mb": 10.08,
+      "mean_ms": 10.128,
+      "std_ms": 0.544,
+      "min_ms": 8.776,
+      "max_ms": 11.289,
+      "p50_ms": 10.128,
+      "p95_ms": 11.011,
+      "p99_ms": 11.241,
+      "fps": 98.73,
+      "meets_15fps_budget": true,
+      "meets_30fps_smooth": true,
+      "synthetic": false,
+      "notes": "V2 ONNX Edge FP32 slimmed CPU (416x416, 2.7 GFLOPs)"
+    },
+    {
+      "model_name": "nervouswalk_yolo11n_edge416_int8.onnx",
+      "backend": "onnxruntime",
+      "device": "cpu",
+      "provider": "CPUExecutionProvider",
+      "imgsz": 416,
+      "batch": 1,
+      "warmup_iters": 15,
+      "timed_iters": 100,
+      "model_size_mb": 2.948,
+      "mean_ms": 12.471,
+      "std_ms": 0.654,
+      "min_ms": 10.061,
+      "max_ms": 13.31,
+      "p50_ms": 12.671,
+      "p95_ms": 13.118,
+      "p99_ms": 13.23,
+      "fps": 80.19,
+      "meets_15fps_budget": true,
+      "meets_30fps_smooth": true,
+      "synthetic": false,
+      "notes": "V2 ONNX Edge Static INT8 QDQ CPU (416x416, 100-img Entropy calib, 30 head nodes FP32)"
+    }
+  ]
+}
