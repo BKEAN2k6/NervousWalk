@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CameraOff,
   CheckCircle2,
-  Menu,
   Play,
   RotateCcw,
   ShieldAlert,
@@ -20,8 +19,8 @@ import { ArchitectureView } from './components/ArchitectureView';
 import { CaneGeometry3D } from './components/CaneGeometry3D';
 import { ExperimentResultsView } from './components/ExperimentResultsView';
 import { PipelineStepper } from './components/PipelineStepper';
-import { Sidebar } from './components/Sidebar';
 import { Sparkline } from './components/Sparkline';
+import { StripMenu } from './components/StripMenu';
 import { API_BASE, WS_URL } from './lib/config';
 import { buildLocalMockPacket, playAudioCue, radToDeg } from './lib/simulator';
 import type {
@@ -72,7 +71,6 @@ const INITIAL_CFG: SimConfig = {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('live');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cfg, setCfg] = useState<SimConfig>(INITIAL_CFG);
   const [wsConnected, setWsConnected] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
@@ -261,35 +259,26 @@ export default function App() {
 
   return (
     <div className="bg-blueprint-grid min-h-screen text-slate-100">
-      <Sidebar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        wsConnected={wsConnected}
-        safetyState={bundle.fusion.safety_state}
-        activeFaultsCount={cfg.activeFaults.length}
-        alertCount={alerts.length}
-        imuRateHz={bundle.iot.sample_rate_hz}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-      />
-
-      <div className="flex min-h-screen flex-col lg:pl-64">
-        {/* Top Utility Header */}
+      <div className="flex min-h-screen flex-col">
+        {/* Top Utility Header + Horizontal StripMenu */}
         <header className="sticky top-0 z-20 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setMobileMenuOpen(true)}
-                className="rounded-lg border border-slate-800 bg-slate-900 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden"
-                aria-label="Mở menu"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-200">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
+                  <Activity className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-bold tracking-tight text-white">NervousWalk</span>
+                    <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                      V1
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-950/40 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
                 DEMO / MOCK / PLACEHOLDER
-              </span>
-              <span className="hidden text-xs text-slate-400 xl:inline">
-                Dữ liệu mô phỏng kiểm thử kiến trúc AIoT — Không phải kết quả thực nghiệm thật
               </span>
             </div>
 
@@ -340,6 +329,13 @@ export default function App() {
               )}
             </div>
           </div>
+
+          <StripMenu
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            activeFaultsCount={cfg.activeFaults.length}
+            alertCount={alerts.length}
+          />
         </header>
 
         {/* Main Workspace */}
@@ -842,4 +838,3 @@ export default function App() {
     </div>
   );
 }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                

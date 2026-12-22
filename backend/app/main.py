@@ -418,4 +418,11 @@ async def websocket_telemetry(ws: WebSocket) -> None:
                 state.terrain_class = step_cfg["terrain_class"]
                 state.target_distance_m = step_cfg["distance_m"]
                 _apply_fault(step_cfg["fault"])
-                replay_
+                replay_step += 1
+            packet = build_telemetry_packet()
+            packet["replay_active"] = replay_active
+            await ws.send_json(packet)
+            tick += 1
+            await asyncio.sleep(0.5 if state.running else 1.0)
+    except WebSocketDisconnect:
+        return
