@@ -128,31 +128,49 @@ export default function App() {
 
   useEffect(() => {
     let ws: WebSocket | null = null;
+    let retryTimer: number | null = null;
     let closed = false;
-    try {
-      ws = new WebSocket(WS_URL);
-      ws.onopen = () => {
-        if (!closed) setWsConnected(true);
-      };
-      ws.onmessage = (ev) => {
-        try {
-          const parsed = JSON.parse(ev.data) as TelemetryBundle;
-          ingestPacket(parsed);
-        } catch {
-          // ignore malformed packet
+
+    // Wake up Render free instance immediately on page load
+    void fetch(`${API_BASE}/api/health`).catch(() => undefined);
+
+    const connect = () => {
+      if (closed) return;
+      try {
+        ws = new WebSocket(WS_URL);
+        ws.onopen = () => {
+          if (!closed) setWsConnected(true);
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.data) as TelemetryBundle;
+            ingestPacket(parsed);
+          } catch {
+            // ignore malformed packet
+          }
+        };
+        ws.onerror = () => {
+          if (!closed) setWsConnected(false);
+        };
+        ws.onclose = () => {
+          if (!closed) {
+            setWsConnected(false);
+            retryTimer = window.setTimeout(connect, 4000);
+          }
+        };
+      } catch {
+        setWsConnected(false);
+        if (!closed) {
+          retryTimer = window.setTimeout(connect, 4000);
         }
-      };
-      ws.onerror = () => {
-        if (!closed) setWsConnected(false);
-      };
-      ws.onclose = () => {
-        if (!closed) setWsConnected(false);
-      };
-    } catch {
-      setWsConnected(false);
-    }
+      }
+    };
+
+    connect();
+
     return () => {
       closed = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       ws?.close();
     };
   }, []);
@@ -298,7 +316,7 @@ export default function App() {
 
   const handleStartLiveAi = async () => {
     if (!wsConnected) {
-      setAiError('Chưa kết nối Backend FastAPI (localhost:8000).');
+      setAiError(`Đang kết nối Backend FastAPI (${API_BASE})... Nếu Render đang ngủ, chờ ~30s rồi thử lại.`);
       return;
     }
     const source = aiInputMode === 'replay_samples' ? 'replay_samples' : aiCustomSource.trim() || '0';
@@ -346,7 +364,7 @@ export default function App() {
   const handlePhotoTestUpload = async (file: File | undefined) => {
     if (!file) return;
     if (!wsConnected) {
-      setAiError('Cần bật Backend FastAPI (localhost:8000) để chạy YOLO11n kiểm thử ảnh.');
+      setAiError(`Đang kết nối Backend FastAPI (${API_BASE}) để chạy YOLO11n kiểm thử ảnh. Chờ nhãn chuyển xanh "WS Connected" rồi thử lại.`);
       return;
     }
     setAiBusy(true);
