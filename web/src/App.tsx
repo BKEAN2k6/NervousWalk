@@ -548,71 +548,94 @@ export default function App() {
             fusionStatus={bundle.fusion.fusion_status}
           />
 
-          {/* Global Fail-Safe Banner */}
-          <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${safetyMeta.bg}`}>
-            <div className="flex items-center gap-2.5 text-sm font-semibold">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>{safetyMeta.label}</span>
-            </div>
-            <div className="flex items-center gap-3 font-mono text-xs opacity-90">
-              <span>reason: {bundle.fusion.reason_code}</span>
-              <span>·</span>
-              <span>cue: {bundle.alert.audio_cue}</span>
-            </div>
-          </div>
+          {/* Global Fail-Safe Banner (syncs with Real Photo Test when active) */}
+          {(() => {
+            const activeBanner = photoResult ? SAFETY_STYLES[photoResult.safety_state] : safetyMeta;
+            return (
+              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${activeBanner.bg}`}>
+                <div className="flex items-center gap-2.5 text-sm font-semibold">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{photoResult ? photoResult.message : activeBanner.label}</span>
+                </div>
+                <div className="flex items-center gap-3 font-mono text-xs opacity-90">
+                  <span>{photoResult ? 'source: REAL YOLO11n PHOTO TEST' : `reason: ${bundle.fusion.reason_code}`}</span>
+                  <span>·</span>
+                  <span>{photoResult ? `state: ${photoResult.safety_state}` : `cue: ${bundle.alert.audio_cue}`}</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 1. LIVE EXPERIMENT */}
           {activeTab === 'live' && (
             <div className="space-y-5">
-              {/* Top KPI Cards */}
+              {/* Top KPI Cards (synced with Real Photo Test when photoResult is active) */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="glass-panel rounded-2xl border border-slate-800/90 p-4">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                    Baseline A · Fixed Angle
+                    {photoResult ? 'Photo Est. Distance' : 'Baseline A · Fixed Angle'}
                   </div>
                   <div className="mt-1.5 font-mono text-2xl font-bold text-slate-100">
-                    {bundle.fusion.baseline_a_distance_m !== null
-                      ? `${bundle.fusion.baseline_a_distance_m.toFixed(3)} m`
-                      : 'unavailable'}
+                    {photoResult
+                      ? photoResult.estimated_distance_m !== null
+                        ? `${photoResult.estimated_distance_m.toFixed(2)} m`
+                        : '—'
+                      : bundle.fusion.baseline_a_distance_m !== null
+                        ? `${bundle.fusion.baseline_a_distance_m.toFixed(3)} m`
+                        : 'unavailable'}
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-500">Không bù góc nghiêng IMU</div>
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {photoResult ? 'Kết quả từ ảnh test thật (YOLO11n)' : 'Không bù góc nghiêng IMU'}
+                  </div>
                 </div>
 
                 <div className="glass-panel rounded-2xl border border-cyan-500/40 bg-cyan-500/10 p-4">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-cyan-300">
-                    Method B · Camera + IMU
+                    {photoResult ? 'AI Confidence (Top-1)' : 'Method B · Camera + IMU'}
                   </div>
                   <div className="mt-1.5 font-mono text-2xl font-bold text-white">
-                    {bundle.fusion.method_b_distance_m !== null
-                      ? `${bundle.fusion.method_b_distance_m.toFixed(3)} m`
-                      : 'unavailable'}
+                    {photoResult
+                      ? photoResult.ai.detections[0]
+                        ? `${(photoResult.ai.detections[0].confidence * 100).toFixed(1)}%`
+                        : '0 detections'
+                      : bundle.fusion.method_b_distance_m !== null
+                        ? `${bundle.fusion.method_b_distance_m.toFixed(3)} m`
+                        : 'unavailable'}
                   </div>
                   <div className="mt-1 text-[11px] text-cyan-200/80">
-                    pitch hiển thị: {radToDeg(bundle.fusion.tilt_pitch_rad)}
+                    {photoResult
+                      ? 'Ảnh tĩnh · không có IMU live'
+                      : `pitch hiển thị: ${radToDeg(bundle.fusion.tilt_pitch_rad)}`}
                   </div>
                 </div>
 
                 <div className="glass-panel rounded-2xl border border-slate-800/90 p-4">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                    Target Distance (Demo)
+                    {photoResult ? 'Inference Latency' : 'Target Distance (Demo)'}
                   </div>
                   <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-300">
-                    {cfg.targetDistanceM.toFixed(2)} m
+                    {photoResult
+                      ? photoResult.ai.inference_latency_ms !== null
+                        ? `${photoResult.ai.inference_latency_ms.toFixed(1)} ms`
+                        : '—'
+                      : `${cfg.targetDistanceM.toFixed(2)} m`}
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-500">
-                    sync_delta: {bundle.fusion.sync_delta_ms ?? '—'} ms
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {photoResult ? 'Render Free CPU · ONNX INT8' : `sync_delta: ${bundle.fusion.sync_delta_ms ?? '—'} ms`}
                   </div>
                 </div>
 
                 <div className="glass-panel rounded-2xl border border-slate-800/90 p-4">
                   <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                    Terrain Class (4 Classes)
+                    Terrain Class (V1: 4 Classes)
                   </div>
                   <div className="mt-1.5 font-mono text-xl font-bold text-white">
-                    {bundle.fusion.terrain_class}
+                    {photoResult ? photoResult.primary_terrain_class : bundle.fusion.terrain_class}
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-500">
-                    frame #{bundle.ai.frame_id} · {bundle.ai.inference_latency_ms ?? '—'} ms
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {photoResult
+                      ? `${photoResult.ai.detections.length} detection(s) · V1 chỉ gồm 4 lớp địa hình`
+                      : `frame #${bundle.ai.frame_id} · ${bundle.ai.inference_latency_ms ?? '—'} ms`}
                   </div>
                 </div>
               </div>
