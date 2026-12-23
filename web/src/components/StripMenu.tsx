@@ -18,14 +18,15 @@ interface StripMenuProps {
 const ITEMS: Array<{
   id: TabId;
   label: string;
+  stepTag?: string;
   icon: typeof Activity;
 }> = [
-  { id: 'live', label: 'Live Experiment', icon: Camera },
-  { id: 'sensors', label: 'Sensor Monitor', icon: Activity },
-  { id: 'alerts', label: 'Safety / Alerts', icon: ShieldAlert },
-  { id: 'results', label: 'Experiment Results', icon: BarChart3 },
+  { id: 'sensors', label: 'Sensor Monitor', stepTag: '01', icon: Activity },
+  { id: 'live', label: 'Live Experiment', stepTag: '02', icon: Camera },
+  { id: 'architecture', label: 'Architecture', stepTag: '03', icon: GitBranch },
+  { id: 'alerts', label: 'Safety / Alerts', stepTag: '04', icon: ShieldAlert },
+  { id: 'results', label: 'Experiment Results', stepTag: '05', icon: BarChart3 },
   { id: 'status', label: 'System Status', icon: CheckCircle2 },
-  { id: 'architecture', label: 'Architecture', icon: GitBranch },
 ];
 
 export function StripMenu({
@@ -54,6 +55,11 @@ export function StripMenu({
               }`}
             >
               <Icon className={`h-3.5 w-3.5 ${active ? 'text-cyan-300' : 'text-slate-500'}`} />
+              {item.stepTag && (
+                <span className={`font-mono text-[10px] ${active ? 'text-cyan-300' : 'text-slate-500'}`}>
+                  {item.stepTag}
+                </span>
+              )}
               <span>{item.label}</span>
               {item.id === 'alerts' && alertCount > 0 && (
                 <span className="rounded-full bg-slate-800 px-1.5 py-0.2 font-mono text-[10px] text-slate-300">
