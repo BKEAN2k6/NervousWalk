@@ -3,6 +3,7 @@ import {
   BarChart3,
   Camera,
   CheckCircle2,
+  Compass,
   GitBranch,
   ShieldAlert,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ const ITEMS: Array<{
   stepTag?: string;
   icon: typeof Activity;
 }> = [
+  { id: 'overview', label: 'Tổng quan', icon: Compass },
   { id: 'sensors', label: 'Sensor Monitor', stepTag: '01', icon: Activity },
   { id: 'live', label: 'Live Experiment', stepTag: '02', icon: Camera },
   { id: 'architecture', label: 'Architecture', stepTag: '03', icon: GitBranch },

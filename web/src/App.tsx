@@ -22,6 +22,7 @@ import { ArchitectureView } from './components/ArchitectureView';
 import { CaneGeometry3D } from './components/CaneGeometry3D';
 import { ExperimentResultsView } from './components/ExperimentResultsView';
 import { NervousWalkLogo } from './components/NervousWalkLogo';
+import { OverviewView } from './components/OverviewView';
 import { PipelineStepper } from './components/PipelineStepper';
 import { Sparkline } from './components/Sparkline';
 import { StripMenu } from './components/StripMenu';
@@ -77,7 +78,7 @@ const INITIAL_CFG: SimConfig = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('live');
+  const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [cfg, setCfg] = useState<SimConfig>(INITIAL_CFG);
   const [wsConnected, setWsConnected] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
@@ -538,33 +539,42 @@ export default function App() {
 
         {/* Main Workspace */}
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-5 sm:px-6">
-          {/* Horizontal 5-Step AIoT Process Bar */}
-          <PipelineStepper
-            activeTab={activeTab}
-            onSelectTab={setActiveTab}
-            cameraStatus={bundle.ai.camera_status}
-            imuStatus={bundle.iot.imu_status}
-            calibrated={bundle.iot.calibrated}
-            fusionStatus={bundle.fusion.fusion_status}
-          />
+          {/* 0. OVERVIEW SHOWCASE (Default landing page for judges) */}
+          {activeTab === 'overview' && (
+            <OverviewView onSelectTab={setActiveTab} wsConnected={wsConnected} />
+          )}
 
-          {/* Global Fail-Safe Banner (syncs with Real Photo Test when active) */}
-          {(() => {
-            const activeBanner = photoResult ? SAFETY_STYLES[photoResult.safety_state] : safetyMeta;
-            return (
-              <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${activeBanner.bg}`}>
-                <div className="flex items-center gap-2.5 text-sm font-semibold">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>{photoResult ? photoResult.message : activeBanner.label}</span>
-                </div>
-                <div className="flex items-center gap-3 font-mono text-xs opacity-90">
-                  <span>{photoResult ? 'source: REAL YOLO11n PHOTO TEST' : `reason: ${bundle.fusion.reason_code}`}</span>
-                  <span>·</span>
-                  <span>{photoResult ? `state: ${photoResult.safety_state}` : `cue: ${bundle.alert.audio_cue}`}</span>
-                </div>
-              </div>
-            );
-          })()}
+          {/* Horizontal 5-Step AIoT Process Bar & Fail-Safe Banner (shown on operational tabs) */}
+          {activeTab !== 'overview' && (
+            <>
+              <PipelineStepper
+                activeTab={activeTab}
+                onSelectTab={setActiveTab}
+                cameraStatus={bundle.ai.camera_status}
+                imuStatus={bundle.iot.imu_status}
+                calibrated={bundle.iot.calibrated}
+                fusionStatus={bundle.fusion.fusion_status}
+              />
+
+              {/* Global Fail-Safe Banner (syncs with Real Photo Test when active) */}
+              {(() => {
+                const activeBanner = photoResult ? SAFETY_STYLES[photoResult.safety_state] : safetyMeta;
+                return (
+                  <div className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${activeBanner.bg}`}>
+                    <div className="flex items-center gap-2.5 text-sm font-semibold">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
+                      <span>{photoResult ? photoResult.message : activeBanner.label}</span>
+                    </div>
+                    <div className="flex items-center gap-3 font-mono text-xs opacity-90">
+                      <span>{photoResult ? 'source: REAL YOLO11n PHOTO TEST' : `reason: ${bundle.fusion.reason_code}`}</span>
+                      <span>·</span>
+                      <span>{photoResult ? `state: ${photoResult.safety_state}` : `cue: ${bundle.alert.audio_cue}`}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </>
+          )}
 
           {/* 1. LIVE EXPERIMENT */}
           {activeTab === 'live' && (

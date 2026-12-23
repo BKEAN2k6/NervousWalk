@@ -178,7 +178,7 @@ export interface SimConfig {
   activeFaults: string[];
 }
 
-export type TabId = 'live' | 'sensors' | 'alerts' | 'results' | 'status' | 'architecture';
+export type TabId = 'overview' | 'live' | 'sensors' | 'alerts' | 'results' | 'status' | 'architecture';
 
 export interface ExperimentRow {
   tilt_deg: number;
