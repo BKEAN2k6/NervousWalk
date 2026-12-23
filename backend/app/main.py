@@ -83,6 +83,8 @@ state = SimulationState()
 uploaded_trials: list[dict[str, Any]] = []
 replay_active: bool = False
 replay_step: int = 0
+last_replay_advance_ts: float = 0.0
+REPLAY_INTERVAL_SEC: float = 6.0
 
 REPLAY_SEQUENCE: list[dict[str, Any]] = [
     {"label": "0° · normal · 1.0m", "tilt_deg": 0.0, "terrain_class": "normal", "distance_m": 1.0, "fault": "clear"},
@@ -603,10 +605,11 @@ def update_config(req: SimulationConfigRequest) -> dict[str, Any]:
 
 @app.post("/api/simulation/replay")
 def set_replay(req: ReplayRequest) -> dict[str, Any]:
-    global replay_active, replay_step
+    global replay_active, replay_step, last_replay_advance_ts
     replay_active = req.enabled
     if replay_active:
         replay_step = 0
+        last_replay_advance_ts = 0.0
         state.running = True
     return {
         "replay_active": replay_active,
@@ -623,22 +626,28 @@ def inject_fault(req: FaultRequest) -> dict[str, Any]:
 
 @app.websocket("/ws/telemetry")
 async def websocket_telemetry(ws: WebSocket) -> None:
-    global replay_step
+    global replay_step, last_replay_advance_ts
     await ws.accept()
-    tick = 0
     try:
         while True:
-            if replay_active and tick % 6 == 0:
-                step_cfg = REPLAY_SEQUENCE[replay_step % len(REPLAY_SEQUENCE)]
-                state.tilt_pitch_rad = math.radians(step_cfg["tilt_deg"])
-                state.terrain_class = step_cfg["terrain_class"]
-                state.target_distance_m = step_cfg["distance_m"]
-                _apply_fault(step_cfg["fault"])
-                replay_step += 1
+            current_label: str | None = None
+            if replay_active:
+                now = time.monotonic()
+                if last_replay_advance_ts == 0.0 or (now - last_replay_advance_ts) >= REPLAY_INTERVAL_SEC:
+                    idx = replay_step % len(REPLAY_SEQUENCE)
+                    step_cfg = REPLAY_SEQUENCE[idx]
+                    state.tilt_pitch_rad = math.radians(step_cfg["tilt_deg"])
+                    state.terrain_class = step_cfg["terrain_class"]
+                    state.target_distance_m = step_cfg["distance_m"]
+                    _apply_fault(step_cfg["fault"])
+                    replay_step += 1
+                    last_replay_advance_ts = now
+                shown_idx = (replay_step - 1) % len(REPLAY_SEQUENCE)
+                current_label = f"Bước {shown_idx + 1}/{len(REPLAY_SEQUENCE)}: {REPLAY_SEQUENCE[shown_idx]['label']}"
             packet = build_telemetry_packet()
             packet["replay_active"] = replay_active
+            packet["replay_label"] = current_label
             await ws.send_json(packet)
-            tick += 1
             await asyncio.sleep(0.5 if state.running else 1.0)
     except WebSocketDisconnect:
         return

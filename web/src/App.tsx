@@ -259,7 +259,7 @@ export default function App() {
           ...(step.imuStatus === 'disconnected' ? ['imu_disconnected'] : []),
         ],
       }));
-    }, 3000);
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [wsConnected, replayActive]);
 
