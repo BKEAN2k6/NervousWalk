@@ -111,8 +111,34 @@ export default function App() {
   const [azHistory, setAzHistory] = useState<number[]>([]);
   const [pitchHistory, setPitchHistory] = useState<number[]>([]);
 
-  const ingestPacket = (packet: TelemetryBundle) => {
+  const ingestPacket = (packet: TelemetryBundle, fromServer = false) => {
     setBundle(packet);
+    if (fromServer) {
+      setCfg((prev) => {
+        const nextTilt =
+          packet.iot.pitch_rad !== null
+            ? Math.max(-20, Math.min(20, Math.round((packet.iot.pitch_rad * 180) / Math.PI)))
+            : prev.tiltDeg;
+        const nextDist =
+          packet.fusion.ground_truth_distance_m !== null
+            ? Number(packet.fusion.ground_truth_distance_m.toFixed(1))
+            : prev.targetDistanceM;
+        const nextTerrain =
+          packet.fusion.terrain_class !== 'unknown'
+            ? packet.fusion.terrain_class
+            : prev.terrainClass;
+        return {
+          ...prev,
+          tiltDeg: nextTilt,
+          targetDistanceM: nextDist,
+          terrainClass: nextTerrain,
+          cameraStatus: packet.ai.camera_status,
+          imuStatus: packet.iot.imu_status,
+          calibrated: packet.iot.calibrated,
+          activeFaults: packet.active_faults ?? prev.activeFaults,
+        };
+      });
+    }
     setAlerts((prev) => {
       const head = prev[0];
       if (
@@ -163,7 +189,7 @@ export default function App() {
         ws.onmessage = (ev) => {
           try {
             const parsed = JSON.parse(ev.data) as TelemetryBundle;
-            ingestPacket(parsed);
+            ingestPacket(parsed, true);
           } catch {
             // ignore malformed packet
           }
