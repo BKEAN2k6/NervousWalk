@@ -26,6 +26,7 @@ build/
 secrets/
 
 # Privacy / Raw Identifiable Media & Personal Health Data
+*.mp3
 *.mp4
 *.avi
 *.mov
@@ -33,6 +34,11 @@ secrets/
 data/raw/
 data/private/
 data/identifiable/
+
+# Internal team scripts, submission drafts & voiceovers (never push to GitHub)
+docs/HUONG_DAN_*.md
+docs/KICH_BAN_*.md
+docs/voiceover/
 
 # IDE & OS
 .DS_Store

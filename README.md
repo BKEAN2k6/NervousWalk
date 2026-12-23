@@ -1,103 +1,128 @@
+<div align="center">
+
+<img src="web/public/nervouswalk-logo.svg" alt="NervousWalk Logo" width="88" height="88" />
+
 # NervousWalk V1
 
 **Gậy hỗ trợ di chuyển thông minh ứng dụng AI và cảm biến quán tính**
 
-> **LƯU Ý TRẠNG THÁI DỮ LIỆU**:
-> - **AI/CV (`ai/`):** Đã tích hợp **mô hình YOLO11n V2 thật** (`models/nervouswalk_yolo11n_best.pt`, `nervouswalk_yolo11n_best.onnx` 640 FP32, và **`nervouswalk_yolo11n_edge416_int8.onnx` 2.95 MiB**) cùng 12 ảnh replay mẫu ẩn danh. Khi bật Live AI, giao diện hiển thị trung thực **`LIVE AI (YOLO11n V2) · IMU SIMULATED`**.
-> - **IoT / IMU & Fusion 5×3:** Vẫn chạy chế độ **`MOCK / PLACEHOLDER`** (mô phỏng/replay) cho đến khi gắn phần cứng ESP32 + MPU6050 thật. **Không sử dụng số liệu mô phỏng làm kết quả thực nghiệm.**
-> - **Đánh giá AI offline (`ai/reports/eval_v2_summary.json`):** Gắn nhãn rõ **`REAL AI BENCHMARK · NOT 5×3 IMU LAB DATA`**.
+[![Live Frontend](https://img.shields.io/badge/Live%20Demo-Vercel-0ea5e9?style=for-the-badge&logo=vercel&logoColor=white)](https://nervous-walk.vercel.app)
+[![Backend API](https://img.shields.io/badge/API%20Docs-Render-10b981?style=for-the-badge&logo=render&logoColor=white)](https://nervouswalk.onrender.com/docs)
+[![AI Model](https://img.shields.io/badge/AI-YOLO11n%20Edge%20INT8%20(2.95MB)-6366f1?style=for-the-badge)](ai/README.md)
+[![Stack](https://img.shields.io/badge/Stack-FastAPI%20%2B%20React%2019%20%2B%20TypeScript-0f172a?style=for-the-badge)](#cấu-trúc-monorepo)
+
+[Mở Web Demo trực tiếp](https://nervous-walk.vercel.app) · [Swagger API Docs](https://nervouswalk.onrender.com/docs) · [4 JSON Contracts](shared/schemas) · [Quy tắc V1](AGENTS.md)
+
+</div>
+
+---
+
+> ### Trạng thái dữ liệu & Trung thực khoa học
+> - **AI/CV (`ai/`)**: Đã tích hợp mô hình **YOLO11n V2** thật (`nervouswalk_yolo11n_best.pt`, `nervouswalk_yolo11n_best.onnx` 640 FP32, và bản nén CPU **`nervouswalk_yolo11n_edge416_int8.onnx` ~2.95 MB**) cùng tính năng **Test ảnh thật** ngay trên web public.
+> - **IoT / IMU & Ma trận 5×3**: Chạy chế độ **`DEMO / MOCK / PLACEHOLDER`** (mô phỏng/replay) khi chưa gắn phần cứng ESP32 + MPU6050 thật. **Tuyệt đối không dùng số liệu mô phỏng làm kết quả thực nghiệm.**
+> - **Nguyên tắc Fail-Safe**: Khi camera bị che/ngắt kết nối, IMU mất tín hiệu hoặc thiếu hiệu chuẩn (`calibration`), hệ thống bắt buộc phát **`unavailable` / `uncertain`** — **không bao giờ** hiển thị *"Đường an toàn"*.
+
+---
 
 ## Mục tiêu khoa học (V1)
-So sánh sai số ước lượng khoảng cách (**MAE / RMSE**) giữa:
-- **Baseline A**: Camera only (góc nghiêng cố định)
-- **Method B**: Camera + IMU geometric compensation (bù hình học mặt phẳng đất có điều kiện)
 
-trên ma trận **5 góc nghiêng** (`-20°`, `-10°`, `0°`, `+10°`, `+20°`) × **3 cự ly** (`0.5 m`, `1.0 m`, `1.5 m`).
+So sánh định lượng sai số ước lượng khoảng cách (**MAE / RMSE**, đơn vị `m`) trên ma trận **5 góc nghiêng** (`-20°`, `-10°`, `0°`, `+10°`, `+20°`) × **3 cự ly** (`0.5 m`, `1.0 m`, `1.5 m`):
 
-## Phạm vi V1
-- **Trong phạm vi (IN SCOPE)**: RGB camera/video, 4 lớp địa hình (`normal`, `uneven_surface`, `pothole`, `step`), streaming ESP32 + MPU6050 kèm timestamp, AI inference trên laptop, hiệu chỉnh hình học mặt phẳng đất có điều kiện, cảnh báo âm thanh cục bộ, backend FastAPI + WebSocket, dashboard React/TypeScript/Tailwind (5 màn hình + tab Architecture).
-- **Ngoài phạm vi (OUT OF SCOPE)**: Cân bằng robot/exoskeleton, GPS, SOS calling, mobile app (iOS/Android), tài khoản bệnh nhân/EHR, 3D Digital Twin, tuyên bố an toàn lâm sàng.
-
-## Quy ước đơn vị bắt buộc
-| Đại lượng | Đơn vị lưu trữ/API | Hiển thị UI |
+| Phương pháp | Mô tả | Hạn chế / Ưu điểm |
 |---|---|---|
-| Timestamp | `ms` (`timestamp_ms`) | `ms` |
-| Gia tốc (Accelerometer) | `m/s^2` (`accel_mps2`) | `m/s²` |
-| Vận tốc góc (Gyroscope) | `rad/s` (`gyro_radps`) | `rad/s` |
-| Góc nghiêng (Pitch/Roll) | `rad` (`pitch_rad`, `roll_rad`) | `°` (chỉ ở tầng UI) |
+| **Baseline A** | Camera RGB only (giả định góc nghiêng cố định) | Khi gậy nghiêng (±10°, ±20°), tia chiếu mặt phẳng đất bị lệch mạnh |
+| **Method B** | Camera RGB + IMU (`ESP32 + MPU6050`) bù hình học có điều kiện | Dùng góc `pitch_rad` đo từ IMU để hiệu chỉnh khoảng cách theo thời gian thực |
+
+---
+
+## Kiến trúc AIoT 5 Bước (NervousWalk V1)
+
+```mermaid
+flowchart LR
+    A["01 · Sensors<br/>RGB Camera + ESP32/MPU6050"] --> B["02 · AI Perception<br/>YOLO11n Edge 416 INT8 (4 lớp)"]
+    B --> C["03 · Sensor Fusion<br/>Baseline A vs Method B (pitch_rad)"]
+    C --> D["04 · Safety Gate<br/>caution / warning / uncertain / unavailable"]
+    D --> E["05 · Output<br/>Local Audio Cue + FastAPI WS + React Dashboard"]
+```
+
+### 4 Lớp địa hình V1 & 4 JSON Contracts (`shared/schemas/`)
+- **4 lớp địa hình**: `normal` · `uneven_surface` · `pothole` · `step`
+- **4 JSON Schema chuẩn hóa**:
+  1. [`ai_detection.schema.json`](shared/schemas/ai_detection.schema.json) — Kết quả nhận diện AI, `camera_status`, `inference_latency_ms`
+  2. [`iot_imu.schema.json`](shared/schemas/iot_imu.schema.json) — Dữ liệu `ESP32 + MPU6050`: `accel_mps2` (`m/s²`), `gyro_radps` (`rad/s`), `pitch_rad`, `roll_rad`, `calibrated`
+  3. [`fusion_estimate.schema.json`](shared/schemas/fusion_estimate.schema.json) — So sánh `baseline_a_distance_m` vs `method_b_distance_m`, `fusion_status`, `safety_state`
+  4. [`alert_event.schema.json`](shared/schemas/alert_event.schema.json) — Sự kiện cảnh báo, mức độ (`info`, `warning`, `critical`, `uncertain`) và `audio_cue`
+
+### Quy ước đơn vị bắt buộc
+| Đại lượng | Lưu trữ / API | Hiển thị UI |
+|---|---|---|
+| Thời gian | `ms` (`timestamp_ms`) | `ms` |
+| Gia tốc | `m/s^2` (`accel_mps2`) | `m/s²` |
+| Vận tốc góc | `rad/s` (`gyro_radps`) | `rad/s` |
+| Góc nghiêng | `rad` (`pitch_rad`, `roll_rad`) | `°` *(chỉ đổi ở tầng UI)* |
 | Khoảng cách | `m` (`distance_m`) | `m` |
 
-## Quy tắc an toàn
-Khi **camera bị che/mất kết nối**, **IMU ngắt kết nối**, hoặc **thiếu hiệu chuẩn (calibration)**, hệ thống bắt buộc phát trạng thái **`unavailable`** hoặc **`uncertain`** — **KHÔNG** bao giờ hiển thị `"Safe path / Đường an toàn"`.
+---
+
+## Biên phạm vi V1 & Phân vai nhóm
+
+| Trong phạm vi (IN SCOPE) | Ngoài phạm vi (OUT OF SCOPE) |
+|---|---|
+| RGB camera/video & 4 lớp địa hình | 3D Digital Twin phòng/nhà |
+| ESP32 + MPU6050 IMU streaming kèm timestamp | GPS tracking & SOS calling |
+| AI inference trên laptop/CPU + bù hình học IMU | Mobile app (iOS/Android), tài khoản bệnh nhân/EHR |
+| Cảnh báo âm thanh cục bộ + FastAPI WS + React Dashboard | Cân bằng robot/exoskeleton, tuyên bố an toàn lâm sàng |
+
+**Phân vai 4 thành viên**:
+1. **Leader — Full-stack & Integration**: `backend/`, `web/`, `shared/`, CI/Deploy (Render + Vercel)
+2. **AI / Computer Vision**: `ai/` (YOLO11n V2 & Edge 416 INT8 ONNX)
+3. **Embedded / IoT**: `firmware/` (ESP32 + MPU6050 streaming)
+4. **Sensor Fusion / Research Validation**: `fusion/` (Baseline A vs Method B, ma trận 5×3 MAE/RMSE)
+
+---
 
 ## Cấu trúc Monorepo
+
 ```text
 NervousWalk/
-├── AGENTS.md                  # Quy tắc kỹ thuật & biên phạm vi V1
-├── shared/schemas/            # 4 JSON Schema chung (AI, IoT, Fusion, Alert) + dữ liệu mẫu
-├── ai/                        # Khung module AI/CV (4 lớp địa hình) + README + samples + tests
-├── firmware/                  # Khung ESP32 + MPU6050 + README + samples + tests
-├── fusion/                    # Baseline A vs Method B + tính MAE/RMSE + tests
-├── backend/                   # FastAPI + WebSocket + simulation/replay + fault injection
-├── web/                       # React + TypeScript + Tailwind (5 màn hình V1 + Architecture)
-├── docs/                      # Tài liệu kiến trúc & handover
-└── .vscode/                   # Cấu hình chạy nhanh trong VS Code
+├── shared/schemas/          # 4 JSON Schema chung (AI, IoT, Fusion, Alert)
+├── ai/                      # YOLO11n V2 & Edge 416 INT8 ONNX + detector + tests
+├── firmware/                # Khung ESP32 + MPU6050 + mẫu CSV + tests
+├── fusion/                  # Hình học mặt phẳng đất + tính MAE/RMSE + tests
+├── backend/                 # FastAPI + WebSocket + Dockerfile + requirements-render.txt
+├── web/                     # React 19 + TypeScript + Tailwind v4 + Canvas 3D + vercel.json
+├── render.yaml              # Render Blueprint (Free Tier CPU ONNX)
+├── AGENTS.md                # Quy tắc kỹ thuật & biên phạm vi V1
+└── start_demo.sh            # Script chạy nhanh local (macOS/Linux)
 ```
 
-## Chạy Demo nhanh trên VS Code (Local)
+---
 
-### Cách 1: Chạy cả Backend (FastAPI) + Frontend (Vite)
+## Chạy cục bộ (Local Development)
+
+> **Lưu ý trên macOS**: Nên clone vào thư mục ổ cứng thuần (ví dụ `~/Projects/NervousWalk`), tránh đặt trong iCloud Drive để `vite` không bị khóa file.
+
 ```bash
-# Terminal 1 — Backend (http://localhost:8000)
+# Terminal 1 — Backend FastAPI (http://127.0.0.1:8000/docs)
 cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-render.txt
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-# Terminal 2 — Frontend (http://localhost:5173)
+# Terminal 2 — Frontend React + Vite (http://127.0.0.1:5173)
 cd web
 npm install
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-### Cách 2: Chạy nhanh trên Windows (`start_demo.ps1`) hoặc Linux/macOS (`start_demo.sh`)
-```powershell
-# Windows PowerShell (ưu tiên $env:NERVOUSWALK_PYTHON -> .venv -> backend\.venv -> system python)
-powershell -ExecutionPolicy Bypass -File .\start_demo.ps1
-
-# (Tùy chọn) Chỉ định sẵn venv có CUDA/PyTorch:
-# $env:NERVOUSWALK_PYTHON = "C:\path\to\.venv\Scripts\python.exe"
-# powershell -ExecutionPolicy Bypass -File .\start_demo.ps1
-```
+### Chạy kiểm thử (Unit Tests)
 ```bash
-# Linux / macOS
-chmod +x start_demo.sh
-./start_demo.sh
+python3 -m unittest discover -s ai/tests -v
+python3 -m unittest discover -s firmware/tests -v
+python3 -m unittest discover -s fusion/tests -v
+python3 -m unittest discover -s backend/tests -v
 ```
 
-> Trong tab **Live Experiment → RGB Camera Viewport**, chọn **Mode** (`Simulation` | `Real AI: Replay Samples` | `Real AI: Webcam / Phone URL`), **Backend** (`auto` / `yolo_pt` / `yolo_onnx` / `yolo_onnx_edge`), hoặc bấm **`Test ảnh thật`** để kiểm thử 1 chạm bất kỳ ảnh đường phố nào bằng YOLO11n V2.
-> Trong tab **Experiment Results**, ma trận 5×3 Camera+IMU vẫn chờ dữ liệu CSV đo thật, còn thẻ **AI Model Offline Evaluation** tự tải kết quả test V1/V2/Edge 416 từ `GET /api/ai/metrics` (nếu backend đang chạy).
-> Nếu chưa chạy Backend, Dashboard Frontend vẫn mở được ở `http://localhost:5173` và tự chuyển sang chế độ **Local Simulation (`MOCK / PLACEHOLDER`)**.
-
-### Quyền riêng tư & An toàn dữ liệu
-- **12 ảnh replay mẫu** trong `ai/samples/replay_images/` chỉ chứa mặt đường/ổ gà/bậc thềm — **không chứa khuôn mặt người, biển số rõ nét hay dữ liệu cá nhân**.
-- Ánh xạ chuẩn V1 4 lớp địa hình: `{0: "pothole", 1: "step", 2: "uneven_surface", 3: "uneven_surface"}` (không phát `"safe path"` / `"đường an toàn"`).
-
-### Chạy Unit Tests
-```bash
-cd backend && pytest
-cd fusion && python3 -m unittest discover -s tests
-cd ai && python3 -m unittest discover -s tests
-cd firmware && python3 -m unittest discover -s tests
-```
-
-## Đưa mã nguồn lên GitHub (`NervousWalk`)
-```bash
-git init
-git add .
-git commit -m "chore: bootstrap NervousWalk V1 monorepo MVP"
-git branch -M main
-gh repo create NervousWalk --public --source=. --remote=origin --push
-```
-*(Nếu chưa cài GitHub CLI `gh`, tạo repo trống tên `NervousWalk` trên GitHub rồi chạy `git remote add origin https://github.com/<USERNAME>/NervousWalk.git && git push -u origin main`.)*
+### Bảo mật
+- Không bao giờ commit `.env`, API keys, chứng chỉ (`.pem`, `.key`), dữ liệu sức khỏe cá nhân hoặc video chứa danh tính (khuôn mặt/biển số).
+- Tham khảo mẫu biến môi trường an toàn tại [`web/.env.example`](web/.env.example) và [`backend/.env.example`](backend/.env.example).
