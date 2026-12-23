@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="nwBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="nwAccent" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#nwBg)" stroke="url(#nwAccent)" stroke-width="2.5"/>
+  <!-- Stylized smart cane -->
+  <path d="M22 14 C16 14 14 19 16 24 L27 50" stroke="url(#nwAccent)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Sensor pulse / IMU wave -->
+  <path d="M31 33 H37 L40 24 L44 40 L47 33 H52" stroke="#38bdf8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- RGB Camera / IMU node -->
+  <circle cx="21" cy="27" r="3.5" fill="#34d399" stroke="#020617" stroke-width="1.5"/>
+</svg>

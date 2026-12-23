@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { TelemetryBundle } from '../types';
+import { NervousWalkLogo } from './NervousWalkLogo';
 
 interface LayerNode {
   id: string;
@@ -192,10 +193,13 @@ export function ArchitectureView({ bundle }: ArchitectureViewProps) {
       {/* Hero Architecture Banner */}
       <div className="glass-panel rounded-2xl border border-slate-800/90 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-cyan-300">
-              <Layers className="h-3.5 w-3.5" />
-              KIẾN TRÚC AIoT · NERVOUSWALK V1 (4 JSON CONTRACTS)
+          <div className="max-w-2xl space-y-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <NervousWalkLogo className="h-11 w-11 shrink-0 shadow-md shadow-cyan-950/60" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1 font-mono text-xs font-semibold text-cyan-200">
+                <Layers className="h-3.5 w-3.5" />
+                KIẾN TRÚC AIoT · NERVOUSWALK V1 (4 JSON CONTRACTS)
+              </div>
             </div>
             <h2 className="text-2xl font-bold tracking-tight text-white">
               Luồng Dữ Liệu Cảm Biến → AI → Bù Hình Học IMU → Cảnh Báo An Toàn

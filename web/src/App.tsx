@@ -21,6 +21,7 @@ import {
 import { ArchitectureView } from './components/ArchitectureView';
 import { CaneGeometry3D } from './components/CaneGeometry3D';
 import { ExperimentResultsView } from './components/ExperimentResultsView';
+import { NervousWalkLogo } from './components/NervousWalkLogo';
 import { PipelineStepper } from './components/PipelineStepper';
 import { Sparkline } from './components/Sparkline';
 import { StripMenu } from './components/StripMenu';
@@ -103,14 +104,32 @@ export default function App() {
   cfgRef.current = cfg;
 
   const [bundle, setBundle] = useState<TelemetryBundle>(() => buildLocalMockPacket(INITIAL_CFG, 1, 1));
-  const [alerts, setAlerts] = useState<AlertEventPacket[]>([bundle.alert]);
+  const [alerts, setAlerts] = useState<Array<AlertEventPacket & { repeatCount?: number }>>([
+    { ...bundle.alert, repeatCount: 1 },
+  ]);
   const [axHistory, setAxHistory] = useState<number[]>([]);
   const [azHistory, setAzHistory] = useState<number[]>([]);
   const [pitchHistory, setPitchHistory] = useState<number[]>([]);
 
   const ingestPacket = (packet: TelemetryBundle) => {
     setBundle(packet);
-    setAlerts((prev) => [packet.alert, ...prev].slice(0, 60));
+    setAlerts((prev) => {
+      const head = prev[0];
+      if (
+        head &&
+        head.safety_state === packet.alert.safety_state &&
+        head.severity === packet.alert.severity &&
+        head.terrain_class === packet.alert.terrain_class &&
+        head.message === packet.alert.message
+      ) {
+        const updated = {
+          ...packet.alert,
+          repeatCount: (head.repeatCount ?? 1) + 1,
+        };
+        return [updated, ...prev.slice(1)];
+      }
+      return [{ ...packet.alert, repeatCount: 1 }, ...prev].slice(0, 40);
+    });
     setAxHistory((prev) => [...prev.slice(-29), packet.iot.accel_mps2.x]);
     setAzHistory((prev) => [...prev.slice(-29), packet.iot.accel_mps2.z]);
     setPitchHistory((prev) => [
@@ -415,13 +434,11 @@ export default function App() {
         <header className="sticky top-0 z-20 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
-                  <Activity className="h-4 w-4" />
-                </div>
+              <div className="flex items-center gap-2.5">
+                <NervousWalkLogo className="h-9 w-9 shrink-0 shadow-sm shadow-cyan-950" />
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-bold tracking-tight text-white">NervousWalk</span>
-                  <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                  <span className="text-base font-bold tracking-tight text-white">NervousWalk</span>
+                  <span className="rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-cyan-200">
                     V1
                   </span>
                 </div>
@@ -1046,7 +1063,12 @@ export default function App() {
                         <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-200">
                           {a.safety_state}
                         </span>
-                        <span className="font-mono text-slate-500">cue: {a.audio_cue}</span>
+                        {(a.repeatCount ?? 1) > 1 && (
+                          <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-200">
+                            ×{a.repeatCount}
+                          </span>
+                        )}
+                        <span className="font-mono text-slate-300">cue: {a.audio_cue}</span>
                       </div>
                       <p className="text-slate-200">{a.message}</p>
                     </div>
