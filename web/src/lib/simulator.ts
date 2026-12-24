@@ -185,36 +185,80 @@ export function buildLocalMockPacket(
   };
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedAudioCtx) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
+
+/** Unlock/resume the shared Web AudioContext inside a direct user click gesture. */
+export function unlockAudio(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => undefined);
+  }
+  // Play a short subtle confirmation ping so the user knows audio is active
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  } catch {
+    // ignore
+  }
+}
+
 export function playAudioCue(cue: AudioCue): void {
   if (cue === 'none' || typeof window === 'undefined') return;
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
     const now = ctx.currentTime;
     const patterns: Record<Exclude<AudioCue, 'none'>, Array<[number, number, number]>> = {
       double_beep: [
-        [0, 0.08, 660],
-        [0.14, 0.08, 660],
+        [0, 0.09, 660],
+        [0.15, 0.09, 660],
       ],
       rapid_beep: [
-        [0, 0.06, 880],
-        [0.1, 0.06, 880],
-        [0.2, 0.06, 880],
+        [0, 0.07, 880],
+        [0.11, 0.07, 880],
+        [0.22, 0.07, 880],
       ],
-      fault_tone: [[0, 0.22, 320]],
+      fault_tone: [
+        [0, 0.18, 300],
+        [0.24, 0.18, 240],
+      ],
     };
     for (const [offset, dur, freq] of patterns[cue]) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = cue === 'fault_tone' ? 'sawtooth' : 'sine';
+      osc.type = cue === 'fault_tone' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(freq, now + offset);
-      gain.gain.setValueAtTime(0.06, now + offset);
+      gain.gain.setValueAtTime(0.22, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now + offset);
-      osc.stop(now + offset + dur);
+      osc.stop(now + offset + dur + 0.01);
     }
   } catch {
     // Ignore browser autoplay restrictions

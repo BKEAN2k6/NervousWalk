@@ -27,7 +27,7 @@ import { PipelineStepper } from './components/PipelineStepper';
 import { Sparkline } from './components/Sparkline';
 import { StripMenu } from './components/StripMenu';
 import { API_BASE, WS_URL } from './lib/config';
-import { buildLocalMockPacket, playAudioCue, radToDeg } from './lib/simulator';
+import { buildLocalMockPacket, playAudioCue, radToDeg, unlockAudio } from './lib/simulator';
 import type {
   AIBackendMode,
   AIInferImageResponse,
@@ -101,8 +101,10 @@ export default function App() {
   const eventRef = useRef(0);
   const replayIdxRef = useRef(0);
   const cfgRef = useRef(cfg);
+  const audioEnabledRef = useRef(audioEnabled);
   const lastCueRef = useRef<string>('');
   cfgRef.current = cfg;
+  audioEnabledRef.current = audioEnabled;
 
   const [bundle, setBundle] = useState<TelemetryBundle>(() => buildLocalMockPacket(INITIAL_CFG, 1, 1));
   const [alerts, setAlerts] = useState<Array<AlertEventPacket & { repeatCount?: number }>>([
@@ -163,12 +165,14 @@ export default function App() {
       ...prev.slice(-29),
       packet.iot.pitch_rad !== null ? (packet.iot.pitch_rad * 180) / Math.PI : 0,
     ]);
-    if (audioEnabled && packet.alert.audio_cue !== 'none') {
-      const cueKey = `${packet.alert.safety_state}-${packet.alert.audio_cue}`;
+    if (audioEnabledRef.current && packet.alert.audio_cue !== 'none') {
+      const cueKey = `${packet.alert.safety_state}-${packet.alert.audio_cue}-${packet.alert.terrain_class}`;
       if (cueKey !== lastCueRef.current) {
         lastCueRef.current = cueKey;
         playAudioCue(packet.alert.audio_cue);
       }
+    } else if (packet.alert.audio_cue === 'none') {
+      lastCueRef.current = '';
     }
   };
 
@@ -440,6 +444,17 @@ export default function App() {
         const result = (await res.json()) as AIInferImageResponse;
         setPhotoResult(result);
         setPhotoName(file.name);
+        if (audioEnabledRef.current) {
+          if (result.safety_state === 'warning') {
+            playAudioCue(
+              result.estimated_distance_m !== null && result.estimated_distance_m <= 1.0
+                ? 'rapid_beep'
+                : 'double_beep'
+            );
+          } else if (result.safety_state === 'uncertain' || result.safety_state === 'unavailable') {
+            playAudioCue('fault_tone');
+          }
+        }
       }
     } catch {
       setAiError('Không thể gửi ảnh tới /api/ai/infer-image.');
@@ -506,7 +521,16 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => setAudioEnabled((v) => !v)}
+                onClick={() => {
+                  setAudioEnabled((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      lastCueRef.current = '';
+                      unlockAudio();
+                    }
+                    return next;
+                  });
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium transition ${
                   audioEnabled
                     ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
